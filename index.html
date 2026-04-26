@@ -1,0 +1,2886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Morpholve</title>
+<meta name="description" content="Personal life dashboard — track habits, work, social and more.">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Morpholve">
+<link rel="manifest" href="data:application/json,{&quot;name&quot;:&quot;Morpholve&quot;,&quot;short_name&quot;:&quot;Morpholve&quot;,&quot;start_url&quot;:&quot;.&quot;,&quot;display&quot;:&quot;standalone&quot;,&quot;background_color&quot;:&quot;%230a0a0a&quot;,&quot;theme_color&quot;:&quot;%230a0a0a&quot;,&quot;icons&quot;:[{&quot;src&quot;:&quot;https://via.placeholder.com/192x192/0a0a0a/c8a96e?text=M&quot;,&quot;sizes&quot;:&quot;192x192&quot;,&quot;type&quot;:&quot;image/png&quot;},{&quot;src&quot;:&quot;https://via.placeholder.com/512x512/0a0a0a/c8a96e?text=M&quot;,&quot;sizes&quot;:&quot;512x512&quot;,&quot;type&quot;:&quot;image/png&quot;}]}">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+<!-- Capacitor runtime — injected by native build, no-op in browser -->
+<script>window.Capacitor=window.Capacitor||{};</script>
+<!-- PWA service worker registration -->
+<script>
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>{
+    const sw=`
+const CACHE='morpholve-v1';
+const ASSETS=[self.location.href];
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))));
+self.addEventListener('fetch',e=>e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request))));
+    `;
+    const blob=new Blob([sw],{type:'application/javascript'});
+    const url=URL.createObjectURL(blob);
+    navigator.serviceWorker.register(url).catch(()=>{});
+  });
+}
+</script>
+<style>
+  :root {
+    --bg: #0a0a0a; --surface: #111111; --surface2: #1a1a1a; --border: #2a2a2a;
+    --accent: #c8a96e; --accent2: #7fb3a0; --danger: #c0392b;
+    --text: #e8e4dc; --text-dim: #888; --text-dimmer: #444;
+    --ch: #c8a96e; --health: #7fb3a0; --work: #7a9bbf; --inter: #b88fb8; --admin: #888;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  /* Hide number input spinners so text-align:center works */
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+  input[type=number] { -moz-appearance:textfield; }
+  body { background: var(--bg); color: var(--text); font-family: 'IBM Plex Mono', monospace; font-size: 13px; min-height: 100vh; overflow-x: hidden; }
+  :root { --status-bar-height: 0px; }
+  .header { border-bottom: 1px solid var(--border); padding: 1.5rem 2rem; display: flex; align-items: flex-end; justify-content: space-between; position: sticky; top: 0; background: var(--bg); z-index: 100; }
+  .header-title { font-family: 'Bebas Neue', sans-serif; font-size: 2rem; letter-spacing: 0.15em; color: var(--accent); line-height: 1; }
+  .header-date { font-size: 11px; color: var(--text-dim); letter-spacing: 0.1em; text-align: right; }
+  .header-date span { display: block; color: var(--text); font-size: 13px; }
+  .nav { display: flex; gap: 0; border-bottom: 1px solid var(--border); overflow-x: auto; }
+  .nav-btn { background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-dim); font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.12em; padding: 0.9rem 1.4rem; cursor: pointer; white-space: nowrap; transition: all 0.2s; text-transform: uppercase; }
+  .nav-btn:hover { color: var(--text); }
+  .nav-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .view { display: none; padding: 2rem; max-width: 900px; margin: 0 auto; }
+  .view.active { display: block; }
+  .section-label { font-size: 10px; letter-spacing: 0.2em; color: var(--text-dimmer); text-transform: uppercase; margin-bottom: 0.75rem; margin-top: 2rem; }
+  .section-label:first-child { margin-top: 0; }
+  .pillar-card { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent); margin-bottom: 1rem; overflow: hidden; }
+  /* Pillar colours injected dynamically via injectPillarStyles() */
+  .pillar-header { display: flex; align-items: center; justify-content: space-between; padding: 0.9rem 1.2rem; cursor: pointer; user-select: none; }
+  .pillar-header:hover { background: var(--surface2); }
+  .pillar-name { font-family: 'Bebas Neue', sans-serif; font-size: 1.1rem; letter-spacing: 0.15em; }
+  .pillar-score { font-size: 11px; color: var(--text-dim); display: flex; align-items: center; gap: 0.75rem; }
+  .score-bar { width: 80px; height: 3px; background: var(--border); flex-shrink:0; }
+  .score-fill { height: 100%; background: var(--accent); transition: width 0.4s ease; }
+  .score-pct { min-width: 3.2ch; text-align: right; font-variant-numeric: tabular-nums; }
+  .pillar-body { padding: 0 1.2rem 1.2rem; border-top: 1px solid var(--border); display: none; }
+  .pillar-body.open { display: block; }
+  .metric-row { display: flex; align-items: center; justify-content: space-between; padding: 0.55rem 0; border-bottom: 1px solid var(--border); gap: 0.5rem; }
+  .metric-row:last-child { border-bottom: none; }
+  .metric-label { font-size: 12px; color: var(--text); display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; flex: 1; }
+  .metric-freq { font-size: 10px; color: var(--text-dimmer); }
+  .metric-controls { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
+  .toggle { width: 36px; height: 20px; background: var(--border); border-radius: 10px; cursor: pointer; position: relative; transition: background 0.2s; border: none; flex-shrink: 0; }
+  .toggle::after { content: ''; position: absolute; width: 14px; height: 14px; background: var(--text-dim); border-radius: 50%; top: 3px; left: 3px; transition: all 0.2s; }
+  .toggle.on { background: var(--accent2); }
+  .toggle.on::after { left: 19px; background: white; }
+  .num-input { background: var(--surface2); border: 1px solid var(--border); color: var(--text); font-family: 'IBM Plex Mono', monospace; font-size: 12px; width: 58px; padding: 0.3rem 0.5rem; text-align: right; }
+  .num-input:focus { outline: none; border-color: var(--accent); }
+  .unit-label { font-size: 10px; color: var(--text-dimmer); min-width: 24px; }
+  .week-dots { display: flex; gap: 4px; align-items: center; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--border); cursor: pointer; transition: background 0.15s; border: none; flex-shrink: 0; }
+  .dot.filled-ch { background: var(--ch); }
+  .dot.filled-health { background: var(--health); }
+  .dot.filled-work { background: var(--work); }
+  .dot.filled-inter { background: var(--inter); }
+  .dot.filled-admin { background: var(--admin); }
+  .dot-count { font-size: 10px; color: var(--text-dimmer); margin-left: 2px; }
+  .day-score-row { display: flex; align-items: center; gap: 1rem; padding: 1.5rem 0 0.5rem; border-top: 1px solid var(--border); margin-top: 1rem; }
+  .score-label { font-size: 11px; color: var(--text-dim); letter-spacing: 0.1em; text-transform: uppercase; }
+  .score-btns { display: flex; gap: 6px; }
+  .score-btn { width: 32px; height: 32px; background: var(--surface2); border: 1px solid var(--border); color: var(--text-dim); font-family: 'IBM Plex Mono', monospace; font-size: 12px; cursor: pointer; transition: all 0.15s; }
+  .score-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .score-btn.selected { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .day-note { width: 100%; background: var(--surface2); border: 1px solid var(--border); color: var(--text); font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; padding: 0.75rem; margin-top: 1rem; resize: vertical; min-height: 60px; font-style: italic; }
+  .day-note:focus { outline: none; border-color: var(--accent); }
+  .day-note::placeholder { color: var(--text-dimmer); }
+  .save-btn { background: none; border: 1px solid var(--accent); color: var(--accent); font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; padding: 0.75rem 2rem; cursor: pointer; margin-top: 1.5rem; width: 100%; transition: all 0.2s; }
+  .save-btn:hover { background: var(--accent); color: var(--bg); }
+  .week-summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+  @media (max-width: 600px) { .week-summary-grid { grid-template-columns: 1fr; } }
+  .week-card { background: var(--surface); border: 1px solid var(--border); padding: 1rem; }
+  .week-card-title { font-family: 'Bebas Neue', sans-serif; letter-spacing: 0.12em; font-size: 0.95rem; margin-bottom: 0.75rem; }
+  .week-metric-line { display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--border); font-size: 11px; }
+  .week-metric-line:last-child { border-bottom: none; }
+  .week-val { color: var(--accent); }
+  .week-val.ok { color: var(--health); }
+  .week-val.warn { color: #e0a840; }
+  .week-val.miss { color: var(--danger); }
+  .contact-row { display: flex; align-items: flex-start; justify-content: space-between; background: var(--surface); border: 1px solid var(--border); padding: 0.75rem 1rem; margin-bottom: 0.5rem; gap: 0.5rem; }
+  .contact-row.due { border-left: 3px solid var(--inter); }
+  .contact-row.overdue { border-left: 3px solid var(--danger); }
+  .contact-name { font-size: 13px; }
+  .contact-meta { font-size: 10px; color: var(--text-dimmer); margin-top: 2px; line-height: 1.6; }
+  .contact-actions { display: flex; gap: 0.4rem; align-items: center; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .contact-interval { background: var(--surface2); border: 1px solid var(--border); color: var(--text); font-family: 'IBM Plex Mono', monospace; font-size: 11px; width: 42px; padding: 0.2rem 0.4rem; text-align: center; }
+  .contact-interval:focus { outline: none; border-color: var(--inter); }
+  .btn-sm { background: none; border: 1px solid var(--border); color: var(--text-dim); font-family: 'IBM Plex Mono', monospace; font-size: 10px; padding: 0.3rem 0.6rem; cursor: pointer; letter-spacing: 0.1em; transition: all 0.15s; }
+  .btn-sm:hover { border-color: var(--inter); color: var(--inter); }
+  .btn-sm.done-btn:hover { border-color: var(--health); color: var(--health); }
+  .form-input { background: var(--surface2); border: 1px solid var(--border); color: var(--text); font-family: 'IBM Plex Mono', monospace; font-size: 12px; padding: 0.5rem 0.75rem; }
+  .form-input:focus { outline: none; border-color: var(--accent); }
+  select.form-input option { background: var(--surface2); }
+  .challenge-card { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--inter); padding: 0.9rem 1rem; margin-bottom: 0.5rem; display: flex; align-items: flex-start; gap: 0.75rem; }
+  .challenge-card.done-ch { opacity: 0.45; border-left-color: var(--health); }
+  .challenge-card.active-ch { border-left-color: var(--accent); background: var(--surface2); }
+  .challenge-text { font-size: 12px; line-height: 1.6; }
+  .challenge-level { font-size: 9px; letter-spacing: 0.15em; color: var(--text-dimmer); margin-top: 3px; text-transform: uppercase; }
+  .challenge-actions { display: flex; gap: 0.4rem; flex-shrink: 0; flex-direction: column; align-items: flex-end; }
+  .challenge-note-input { width: 100%; background: var(--surface2); border: 1px solid var(--border); color: var(--text); font-family: 'IBM Plex Sans', sans-serif; font-size: 11px; padding: 0.4rem 0.6rem; margin-top: 0.5rem; resize: none; height: 40px; font-style: italic; }
+  .challenge-note-input:focus { outline: none; border-color: var(--inter); }
+  .ch-history-row { font-size: 11px; color: var(--text-dim); padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
+  .ch-history-row:last-child { border-bottom: none; }
+  .admin-item { display: flex; align-items: center; justify-content: space-between; background: var(--surface); border: 1px solid var(--border); padding: 0.75rem 1rem; margin-bottom: 0.5rem; }
+  .admin-item.due-soon { border-left: 3px solid #e0a840; }
+  .admin-item.overdue { border-left: 3px solid var(--danger); }
+  .admin-label { font-size: 13px; }
+  .admin-due { font-size: 10px; color: var(--text-dimmer); margin-top: 2px; }
+  .settings-section { background: var(--surface); border: 1px solid var(--border); padding: 1.25rem; margin-bottom: 1rem; }
+  .settings-title { font-family: 'Bebas Neue', sans-serif; letter-spacing: 0.15em; color: var(--text-dim); margin-bottom: 1rem; font-size: 1rem; }
+  .settings-row { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .settings-row:last-child { border-bottom: none; }
+  .settings-num { background: var(--surface2); border: 1px solid var(--border); color: var(--text); font-family: 'IBM Plex Mono', monospace; font-size: 12px; width: 55px; padding: 0.3rem 0.5rem; text-align: center; }
+  .settings-num:focus { outline: none; border-color: var(--accent); }
+  .history-entry { background: var(--surface); border: 1px solid var(--border); padding: 1rem; margin-bottom: 0.75rem; }
+  .history-date { font-family: 'Bebas Neue', sans-serif; font-size: 1rem; letter-spacing: 0.12em; color: var(--accent); margin-bottom: 0.75rem; }
+  .history-pillars { display: flex; gap: 1.5rem; flex-wrap: wrap; font-size: 11px; color: var(--text-dim); }
+  .graph-container { background: var(--surface); border: 1px solid var(--border); padding: 1rem; margin-bottom: 1.2rem; }
+  .graph-title { font-family: 'Bebas Neue', sans-serif; letter-spacing: 0.12em; font-size: 0.85rem; color: var(--text-dim); margin-bottom: 0.75rem; }
+  canvas { width: 100% !important; display: block; }
+  .tab-row { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
+  .tab-btn { background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-dimmer); font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: 0.1em; padding: 0.5rem 1rem; cursor: pointer; text-transform: uppercase; transition: all 0.2s; }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .range-row { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+  .range-btn { background: none; border: 1px solid var(--border); color: var(--text-dimmer); font-family: 'IBM Plex Mono', monospace; font-size: 10px; padding: 0.25rem 0.7rem; cursor: pointer; letter-spacing: 0.1em; transition: all 0.15s; }
+  .range-btn.active { border-color: var(--accent); color: var(--accent); }
+  .toast { position: fixed; bottom: 2rem; right: 2rem; background: var(--surface2); border: 1px solid var(--accent); color: var(--accent); font-size: 11px; letter-spacing: 0.1em; padding: 0.75rem 1.5rem; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 999; text-transform: uppercase; }
+  .toast.show { opacity: 1; }
+  .upload-zone { border: 1px dashed var(--border); padding: 2rem; text-align: center; color: var(--text-dimmer); cursor: pointer; transition: border-color 0.2s; margin-bottom: 1rem; }
+  .upload-zone:hover { border-color: var(--accent); color: var(--text-dim); }
+  .upload-preview { max-width: 100%; max-height: 300px; margin: 1rem auto; display: block; border: 1px solid var(--border); }
+  .status-bar { display: grid; grid-template-columns: auto 1px 1fr; align-items: center; gap: 0.5rem; padding: 0.6rem 1rem; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .status-pips-grid { display: flex; flex-wrap: wrap; gap: 0.3rem 0.75rem; }
+  .status-pip { display: flex; align-items: center; gap: 0.4rem; font-size: 10px; letter-spacing: 0.1em; color: var(--text-dimmer); white-space: nowrap; }
+  .pip-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border); flex-shrink:0; }
+  .pip-dot.active { background: var(--health); }
+  .collapse-arrow { font-size: 10px; color: var(--text-dimmer); transition: transform 0.2s; }
+  .pillar-header[data-open="true"] .collapse-arrow { transform: rotate(180deg); }
+  /* CALENDAR */
+  .cal-slot { display:flex; border-bottom:1px solid var(--border); min-height:44px; }
+  .cal-slot:last-child { border-bottom:none; }
+  .cal-slot-time { width:52px; padding:0.5rem 0.4rem 0.5rem 0; font-size:10px; color:var(--text-dimmer); text-align:right; flex-shrink:0; padding-top:0.6rem; border-right:1px solid var(--border); }
+  .cal-slot-body { flex:1; padding:0.3rem 0.5rem; min-height:44px; cursor:pointer; position:relative; }
+  .cal-slot-body:hover { background:var(--surface2); }
+  .cal-slot-body.editing { background:var(--surface2); cursor:default; }
+  .cal-task { display:flex; align-items:center; gap:0.4rem; padding:0.2rem 0; }
+  .cal-task-dot { width:6px; height:6px; border-radius:50%; flex-shrink:0; }
+  .cal-task-text { font-size:12px; color:var(--text); flex:1; }
+  .cal-task-remove { background:none; border:none; color:var(--text-dimmer); cursor:pointer; font-size:11px; padding:0 2px; opacity:0; transition:opacity 0.15s; }
+  .cal-task:hover .cal-task-remove { opacity:1; }
+  .cal-slot-hint { font-size:10px; color:var(--text-dimmer); padding:0.25rem 0; }
+  .cal-edit-panel { padding:0.5rem 0; }
+  .cal-edit-row { display:flex; gap:0.4rem; margin-bottom:0.4rem; }
+  .cal-edit-input { flex:1; background:var(--bg); border:1px solid var(--border); color:var(--text); font-family:'IBM Plex Mono',monospace; font-size:11px; padding:0.35rem 0.5rem; }
+  .cal-edit-input:focus { outline:none; border-color:var(--accent); }
+  .cal-pillar-dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:3px; }
+  .cal-slot[data-active="true"] .cal-slot-time { color:var(--accent); }
+  /* SCHEDULE */
+  .schedule-row { display:flex; align-items:center; justify-content:space-between; padding:0.55rem 0; border-bottom:1px solid var(--border); gap:0.5rem; }
+  .schedule-row:last-child { border-bottom:none; }
+  .schedule-label { font-size:12px; color:var(--text); flex:1; min-width:0; }
+  .schedule-days { display:flex; gap:4px; flex-shrink:0; }
+  .day-btn { width:26px; height:26px; border-radius:50%; background:var(--surface2); border:1px solid var(--border); color:var(--text-dimmer); font-family:'IBM Plex Mono',monospace; font-size:9px; cursor:pointer; transition:all 0.15s; display:flex; align-items:center; justify-content:center; }
+  .day-btn.on { background:var(--accent); border-color:var(--accent); color:var(--bg); }
+  .day-btn.today-marker { box-shadow:0 0 0 2px var(--accent); }
+  /* TASK NOTES */
+  .metric-notes-panel { padding:0.6rem 0 0.5rem; border-top:1px dashed var(--border); margin-top:0.25rem; }
+  .metric-notes-textarea { width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text-dim); font-family:'IBM Plex Mono',monospace; font-size:11px; padding:0.5rem 0.6rem; resize:vertical; min-height:64px; line-height:1.7; }
+  .metric-notes-textarea:focus { outline:none; border-color:var(--accent); color:var(--text); }
+  .metric-notes-textarea::placeholder { color:var(--text-dimmer); font-style:italic; }
+  .notes-btn { background:none; border:1px solid var(--border); color:var(--text-dimmer); font-size:10px; font-family:'IBM Plex Mono',monospace; cursor:pointer; padding:2px 6px; transition:all 0.15s; line-height:1.4; flex-shrink:0; }
+  .notes-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .notes-btn.has-notes { color:var(--accent); border-color:var(--accent); }
+  @media (max-width: 600px) { .header { padding: max(env(safe-area-inset-top), 24px) 1rem 1rem 1rem; } .view { padding: 1rem; } .header-title { font-size: 1.5rem; } }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-title">MORPHOLVE</div>
+  <div class="header-date"><span id="today-date">—</span>WEEK <span id="week-num">—</span></div>
+</div>
+<div class="status-bar" id="status-bar"></div>
+<div class="nav">
+  <button class="nav-btn active" onclick="showView('checkin')">CHECK-IN</button>
+  <button class="nav-btn" onclick="showView('weekly')">WEEKLY</button>
+  <button class="nav-btn" onclick="showView('calendar')">CALENDAR</button>
+  <button class="nav-btn" onclick="showView('contacts')">CONTACTS</button>
+  <button class="nav-btn" onclick="showView('settings')">SETTINGS</button>
+  <button class="nav-btn" onclick="showView('birthdays')">BIRTHDAYS</button>
+  <button class="nav-btn" onclick="showView('challenges')">CHALLENGES</button>
+  <button class="nav-btn" onclick="showView('admin')">ADMIN</button>
+  <button class="nav-btn" onclick="showView('history')">HISTORY</button>
+  <button class="nav-btn" onclick="showView('photo')">PHOTO</button>
+</div>
+
+<!-- CHECK-IN -->
+<div class="view active" id="view-checkin">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;gap:0.5rem;">
+    <button class="btn-sm" onclick="navigateDay(-1)" style="font-size:14px;padding:0.3rem 0.7rem;">◀</button>
+    <div style="text-align:center;flex:1;">
+      <div style="display:flex;align-items:center;justify-content:center;gap:0.6rem;">
+        <div style="font-size:10px;letter-spacing:0.2em;color:var(--text-dimmer);text-transform:uppercase;" id="checkin-date-label">—</div>
+        <div id="checkin-day-score" style="font-family:'Bebas Neue',sans-serif;font-size:1.1rem;letter-spacing:0.1em;"></div>
+      </div>
+      <div style="font-size:10px;color:var(--text-dimmer);margin-top:1px;" id="checkin-date-sub"></div>
+    </div>
+    <button class="btn-sm" onclick="navigateDay(1)" id="btn-day-forward" style="font-size:14px;padding:0.3rem 0.7rem;">▶</button>
+  </div>
+  <div id="birthday-alert"></div>
+  <div id="checkin-pillars"></div>
+
+  <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--border);">
+    <div style="font-size:10px;letter-spacing:0.15em;color:var(--text-dimmer);text-transform:uppercase;margin-bottom:0.5rem;">Today's note</div>
+    <textarea class="day-note" id="day-note" placeholder="What mattered today. One line." onchange="saveNote()"></textarea>
+  </div>
+  <button class="save-btn" onclick="saveDay()">SAVE DAY LOG</button>
+</div>
+
+<!-- BIRTHDAYS -->
+<div class="view" id="view-birthdays">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.5rem;">
+    <div class="section-label" style="margin:0;">BIRTHDAYS</div>
+    <button class="btn-sm" onclick="exportBirthdayICal()" style="color:var(--accent);border-color:var(--accent);">↓ EXPORT .ICS</button>
+  </div>
+  <p style="font-size:11px;color:var(--text-dimmer);margin-bottom:1.25rem;line-height:1.7;">Birthdays appear in the daily check-in for 3 days (the day itself + 2 days grace). Mark as wished to clear. Export as .ics to add to any calendar app.</p>
+  <div class="section-label">UPCOMING</div>
+  <div id="birthdays-upcoming"></div>
+  <div class="section-label">ALL BIRTHDAYS</div>
+  <div id="birthdays-all"></div>
+  <div class="section-label">ADD BIRTHDAY</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-top:0.5rem;">
+    <input class="form-input" id="bd-name" placeholder="First name" type="text">
+    <input class="form-input" id="bd-surname" placeholder="Surname (optional)" type="text">
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.5rem;margin-top:0.5rem;">
+    <input class="form-input" id="bd-day" type="number" min="1" max="31" placeholder="Day" style="text-align:center;">
+    <select class="form-input" id="bd-month">
+      <option value="">Month</option>
+      <option value="01">January</option><option value="02">February</option><option value="03">March</option>
+      <option value="04">April</option><option value="05">May</option><option value="06">June</option>
+      <option value="07">July</option><option value="08">August</option><option value="09">September</option>
+      <option value="10">October</option><option value="11">November</option><option value="12">December</option>
+    </select>
+    <input class="form-input" id="bd-year" type="number" min="1900" max="2099" placeholder="Year (opt.)" style="text-align:center;">
+  </div>
+  <button class="btn-sm done-btn" onclick="addBirthday()" style="margin-top:0.5rem;padding:0.5rem 1.5rem;">ADD</button>
+  <div style="font-size:10px;color:var(--text-dimmer);margin-top:0.4rem;">Year is optional — leave blank if unknown.</div>
+</div>
+
+<!-- WEEKLY -->
+<div class="view" id="view-weekly">
+  <div class="section-label">WEEK AT A GLANCE</div>
+  <div id="weekly-content"></div>
+</div>
+
+<!-- CALENDAR -->
+<div class="view" id="view-calendar">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;margin-bottom:1rem;">
+    <div class="section-label" style="margin:0;">DAILY SCHEDULE</div>
+    <div style="display:flex;gap:0.5rem;">
+      <button class="btn-sm" onclick="suggestSchedule()" style="color:var(--accent);border-color:var(--accent);">⚡ SUGGEST</button>
+      <button class="btn-sm done-btn" onclick="saveCalendar()">SAVE</button>
+      <button class="btn-sm" onclick="clearCalendar()" style="color:var(--danger);border-color:var(--danger);">CLEAR</button>
+    </div>
+  </div>
+  <p style="font-size:11px;color:var(--text-dimmer);margin-bottom:0.75rem;line-height:1.7;">30-min slots. Click a slot to add or edit tasks.</p>
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:1rem;flex-wrap:wrap;">
+    <span style="font-size:10px;color:var(--text-dimmer);letter-spacing:0.1em;">START</span>
+    <select id="cal-start" class="form-input" style="width:80px;font-size:11px;padding:4px 6px;" onchange="saveCalendarHours()">
+      <option value="4">04:00</option><option value="5">05:00</option><option value="6" selected>06:00</option>
+      <option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option>
+      <option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option>
+    </select>
+    <span style="font-size:10px;color:var(--text-dimmer);letter-spacing:0.1em;">END</span>
+    <select id="cal-end" class="form-input" style="width:80px;font-size:11px;padding:4px 6px;" onchange="saveCalendarHours()">
+      <option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option>
+      <option value="21">21:00</option><option value="22" selected>22:00</option><option value="23">23:00</option>
+      <option value="24">24:00</option>
+    </select>
+  </div>
+  <div id="calendar-grid"></div>
+</div>
+
+<!-- CONTACTS -->
+<div class="view" id="view-contacts">
+  <div id="contacts-progress"></div>
+  <div class="section-label">DUE / OVERDUE</div>
+  <div id="contacts-due"></div>
+  <div class="section-label">ALL CONTACTS</div>
+  <div id="contacts-all"></div>
+  <div class="section-label">ADD CONTACT</div>
+  <div style="display:grid;grid-template-columns:1fr 70px auto;gap:0.5rem;margin-top:0.5rem;">
+    <input class="form-input" id="c-name" placeholder="Name" type="text">
+    <input class="form-input" id="c-interval" type="number" min="1" max="365" value="14" title="Days between contact">
+    <button class="btn-sm done-btn" onclick="addContact()" style="padding:0.5rem 1rem;">ADD</button>
+  </div>
+  <div style="font-size:10px;color:var(--text-dimmer);margin-top:0.4rem;">Second field = days between contact. Each contact has its own editable interval.</div>
+</div>
+
+<!-- CHALLENGES -->
+<div class="view" id="view-challenges">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+    <div class="section-label" style="margin:0">SOCIAL CHALLENGES</div>
+    <button class="btn-sm" onclick="rollChallenge()" style="color:var(--inter);border-color:var(--inter);font-size:11px;padding:0.4rem 1rem;">⚡ ROLL RANDOM</button>
+  </div>
+  <p style="font-size:11px;color:var(--text-dimmer);margin:0.75rem 0 1.5rem;line-height:1.7;">One minimum per week. Deliberately uncomfortable. Evidence of growth in public.</p>
+
+  <div class="section-label">THIS WEEK — ACTIVE CHALLENGE</div>
+  <div id="active-challenge-display"></div>
+
+  <div class="section-label">LIBRARY</div>
+  <div class="range-row">
+    <button class="range-btn active" onclick="filterChallenges('all',this)">ALL</button>
+    <button class="range-btn" onclick="filterChallenges('beginner',this)">BEGINNER</button>
+    <button class="range-btn" onclick="filterChallenges('intermediate',this)">INTERMEDIATE</button>
+    <button class="range-btn" onclick="filterChallenges('advanced',this)">ADVANCED</button>
+    <button class="range-btn" onclick="filterChallenges('custom',this)">CUSTOM</button>
+  </div>
+  <div id="challenge-library"></div>
+
+  <div class="section-label">ADD CUSTOM CHALLENGE</div>
+  <div style="display:grid;grid-template-columns:1fr auto auto;gap:0.5rem;margin-top:0.5rem;">
+    <input class="form-input" id="ch-text" placeholder="Describe the challenge..." type="text">
+    <select class="form-input" id="ch-level">
+      <option value="beginner">Beginner</option>
+      <option value="intermediate">Intermediate</option>
+      <option value="advanced">Advanced</option>
+    </select>
+    <button class="btn-sm done-btn" onclick="addCustomChallenge()" style="padding:0.5rem 1rem;">ADD</button>
+  </div>
+
+  <div class="section-label">COMPLETED HISTORY</div>
+  <div id="challenge-history"></div>
+</div>
+
+<!-- ADMIN -->
+<div class="view" id="view-admin">
+  <div class="section-label">ADMIN ITEMS</div>
+  <div id="admin-items"></div>
+  <div class="section-label">ADD ITEM</div>
+  <div style="display:grid;grid-template-columns:1fr auto auto;gap:0.5rem;margin-top:0.5rem;">
+    <input class="form-input" id="a-label" placeholder="Item (e.g. Renew license)" type="text">
+    <input class="form-input" id="a-due" type="date" style="max-width:160px;">
+    <button class="btn-sm done-btn" onclick="addAdminItem()" style="padding:0.5rem 1rem;">ADD</button>
+  </div>
+</div>
+
+<!-- HISTORY -->
+<div class="view" id="view-history">
+  <div class="tab-row">
+    <button class="tab-btn active" onclick="setHistTab('graph',this)">GRAPHS</button>
+    <button class="tab-btn" onclick="setHistTab('log',this)">LOG</button>
+  </div>
+  <div id="hist-graph-panel">
+    <div class="range-row">
+      <button class="range-btn active" onclick="setGraphRange(30,this)">30D</button>
+      <button class="range-btn" onclick="setGraphRange(90,this)">90D</button>
+      <button class="range-btn" onclick="setGraphRange(180,this)">6M</button>
+      <button class="range-btn" onclick="setGraphRange(365,this)">1Y</button>
+      <button class="range-btn" onclick="setGraphRange(9999,this)">ALL</button>
+    </div>
+    <div class="graph-container"><div class="graph-title">PILLAR SCORES OVER TIME (%)</div><canvas id="graph-pillars" height="200"></canvas></div>
+    <div class="graph-container"><div class="graph-title">DAY SCORE</div><canvas id="graph-dayscore" height="120"></canvas></div>
+    <div class="graph-container"><div class="graph-title">SOCIAL CHALLENGES — MONTHLY</div><canvas id="graph-challenges" height="100"></canvas></div>
+  </div>
+  <div id="hist-log-panel" style="display:none">
+    <div class="section-label">ALL ENTRIES (newest first)</div>
+    <div id="history-log-content"></div>
+  </div>
+</div>
+
+<!-- PHOTO -->
+<div class="view" id="view-photo">
+  <div class="section-label">PHOTO → LOG PARSER</div>
+  <p style="font-size:12px;color:var(--text-dim);margin-bottom:1rem;line-height:1.7;">Write your daily plan or review in your notebook. Upload a photo — AI parses it and appends to today's note.</p>
+  <div class="upload-zone" onclick="document.getElementById('photo-input').click()">▲ TAP TO UPLOAD NOTEBOOK PHOTO<input type="file" id="photo-input" accept="image/*" style="display:none" onchange="handlePhoto(event)"></div>
+  <img id="photo-preview" class="upload-preview" style="display:none">
+  <div id="photo-result" style="margin-top:1rem;font-size:12px;color:var(--text-dim);line-height:1.8;white-space:pre-wrap;"></div>
+  <button class="save-btn" id="apply-photo-btn" style="display:none" onclick="applyPhotoLog()">APPLY TO TODAY'S LOG</button>
+</div>
+
+<!-- SETTINGS -->
+<div class="view" id="view-settings">
+  <div class="settings-section">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem;">
+      <div class="settings-title" style="margin:0;">PILLARS AND THEIR WEIGHTINGS</div>
+      <button class="btn-sm done-btn" onclick="openAddPillarDialog()" style="font-size:14px;padding:2px 10px;line-height:1;">+</button>
+    </div>
+    <p style="font-size:11px;color:var(--text-dimmer);margin-bottom:0.75rem;line-height:1.6;">Weights must total 100. Edit names — changes apply throughout the app.</p>
+    <div id="pillar-config-table"></div>
+    <div style="font-size:10px;color:var(--text-dimmer);margin-top:0.5rem;">Total: <span id="weight-total" style="color:var(--accent);">100</span>%</div>
+  </div>
+  <div class="settings-section" id="schedule-section">
+    <div class="settings-title">WEEKLY SCHEDULE</div>
+    <p style="font-size:11px;color:var(--text-dimmer);margin-bottom:1rem;line-height:1.6;">Select which days each task is scheduled. Today's column is highlighted. Work items use hour targets — set 0 for rest days.</p>
+    <div id="schedule-grid"></div>
+  </div>
+  <div class="settings-section">
+    <div class="settings-title">DATA</div>
+    <div class="settings-row"><span>Export all data (JSON)</span><button class="btn-sm" onclick="exportData()" style="width:70px;">EXPORT</button></div>
+    <div class="settings-row"><span>Import data (JSON)</span><button class="btn-sm" onclick="document.getElementById('import-file').click()" style="width:70px;">IMPORT</button><input type="file" id="import-file" accept=".json" style="display:none" onchange="importData(this)"></div>
+    <div style="height:1.5rem;"></div>
+    <div class="settings-row"><span style="color:var(--danger)">Clear all data</span><button class="btn-sm" onclick="clearData()" style="width:70px;color:var(--danger);border-color:var(--danger);">CLEAR</button></div>
+  </div>
+</div>
+
+<!-- ADD PILLAR DIALOG removed - handled inline in renderPillarConfigTable -->
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── SCHEDULE SYSTEM ──────────────────────────────────────
+// Items that can be scheduled to specific days (non-daily)
+const SCHEDULABLE = [
+  // Chang Hong
+  { key:'mandarin',  label:'Mandarin',          pillar:'ch',     calLabel:'Mandarin study',    calPillar:'ch'     },
+  { key:'kungfu',    label:'Kung Fu',            pillar:'ch',     calLabel:'Kung Fu practice',  calPillar:'ch'     },
+  { key:'qigong',    label:'Qi Gong',            pillar:'ch',     calLabel:'Qi Gong',           calPillar:'ch'     },
+  // Health — daily habits
+  { key:'gratitude', label:'Gratefulness',       pillar:'health', calLabel:'Gratefulness',      calPillar:'health' },
+  { key:'affirmations',label:'Affirmations',     pillar:'health', calLabel:'Affirmations',      calPillar:'health' },
+  { key:'teeth',     label:'Brush teeth ×2',     pillar:'health', calLabel:'Brush teeth',       calPillar:'health' },
+  { key:'neck',      label:'Neck mobility',      pillar:'health', calLabel:'Neck mobility',     calPillar:'health' },
+  { key:'kegels',    label:'Kegels',             pillar:'health', calLabel:'Kegels',            calPillar:'health' },
+  { key:'phone',     label:'Phone usage',        pillar:'health', calLabel:'Phone usage',       calPillar:'health' },
+  // Health — workout/lifestyle
+  { key:'strength',  label:'Strength workout',   pillar:'health', calLabel:'Strength workout',  calPillar:'health' },
+  { key:'mobility',  label:'Mobility workout',   pillar:'health', calLabel:'Mobility workout',  calPillar:'health' },
+  { key:'cold',      label:'Cold dip',           pillar:'health', calLabel:'Cold dip',          calPillar:'health' },
+  { key:'supps',     label:'Supplements',        pillar:'health', calLabel:'Supplements',       calPillar:'health' },
+  { key:'outside',   label:'Be outside',         pillar:'health', calLabel:'Be outside',        calPillar:'health' },
+  { key:'eatclean',  label:'Eat clean',          pillar:'health', calLabel:'Eat clean',         calPillar:'health' },
+  { key:'alcohol',   label:'Alcohol-free day',   pillar:'health', calLabel:'Alcohol-free',      calPillar:'health' },
+  { key:'porn',      label:'Conscious Digitisation',      pillar:'health', calLabel:'Conscious Digitisation',         calPillar:'health' },
+  // Work items are hour-grid scheduled in settings, not day-picker dots
+  // Vocation — timed tasks
+  { key:'job',      label:'Job / active work', pillar:'work', calLabel:'Work',     calPillar:'work' },
+  { key:'research', label:'Research + News',   pillar:'work', calLabel:'Research', calPillar:'work' },
+  { key:'projects', label:'Personal projects', pillar:'work', calLabel:'Projects', calPillar:'work' },
+  // Social
+  { key:'social',    label:'Social meetup',      pillar:'inter',  calLabel:'Social meetup',     calPillar:'inter'  },
+  { key:'challenge', label:'Social challenge',   pillar:'inter',  calLabel:'Social challenge',  calPillar:'inter'  },
+  // Admin
+  { key:'tidy',      label:'Weekly tidy',        pillar:'admin',  calLabel:'Tidy up',           calPillar:'admin'  },
+  { key:'finance',   label:'Financial check',    pillar:'admin',  calLabel:'Financial check',   calPillar:'admin'  },
+];
+const DAYS = ['M','T','W','T','F','S','S'];
+const DAY_KEYS = ['mon','tue','wed','thu','fri','sat','sun'];
+
+function todayDayKey(){
+  const d=new Date().getDay(); // 0=Sun
+  const map=[6,0,1,2,3,4,5]; // convert to mon=0
+  return DAY_KEYS[map[d]];
+}
+
+function getSchedule(key){ return state.schedule?.[key] || []; }
+
+function toggleScheduleDay(key, dayKey){
+  if(!state.schedule) state.schedule={};
+  if(!state.schedule[key]) state.schedule[key]=[];
+  const idx=state.schedule[key].indexOf(dayKey);
+  if(idx>=0) state.schedule[key].splice(idx,1);
+  else state.schedule[key].push(dayKey);
+  save();
+  renderScheduleGrid();
+  renderPillarScores();
+  renderStatusBar();
+  renderCheckin();
+  // Update dim/tag on the specific check-in row without full re-render
+  const scheduledKeys=SCHEDULABLE.map(s=>s.key);
+  document.querySelectorAll('[data-metric-key]').forEach(row=>{
+    const k=row.dataset.metricKey;
+    if(!scheduledKeys.includes(k))return;
+    const st=isScheduledToday(k);
+    row.style.opacity=st?'1':'0.45';
+    const tag=row.querySelector('.sched-tag');
+    if(tag)tag.textContent=st?'':'not today';
+  });
+}
+
+function isScheduledToday(key){
+  const sched=getSchedule(key);
+  if(!sched.length) return true; // unscheduled = always eligible
+  return sched.includes(todayDayKey());
+}
+
+function renderScheduleGrid(){
+  const el=document.getElementById('schedule-grid');
+  if(!el)return;
+  const todayKey_=todayDayKey();
+  const pillarNames=Object.fromEntries([...getPillars().map(p=>[p.key,p.name.toUpperCase()]),['admin','ADMINISTRATION']]);
+  const pillarColors_=Object.fromEntries([...getPillars().map(p=>[p.key,p.color]),['admin','#888']]);
+  const pillars=[...getPillars().map(p=>p.key),'admin'];
+
+  // Column widths — fixed pixel values matching original desktop design
+  const COL_PTS='44px';
+  const COL_FREQ='44px';
+  const COL_DAY='26px';
+  const COL_DEL='20px';
+  const DAY_GAP='3px';
+  const daysWidth=`calc(7 * ${COL_DAY} + 6 * ${DAY_GAP})`;
+  const inputStyle=`width:32px;height:26px;background:var(--surface2);border:1px solid var(--border);color:var(--accent);font-family:'IBM Plex Mono',monospace;font-size:10px;padding:0;text-align:center;box-sizing:border-box;display:block;`;
+
+  // Calculate max points available per day for a pillar
+  function pillarDayMaxPts(pillar, dk){
+    let total=0;
+    const items=[...SCHEDULABLE.filter(s=>s.pillar===pillar),...getCustomTasks().filter(t=>t.pillar===pillar)];
+    items.forEach(item=>{
+      const sched=getSchedule(item.key);
+      const scheduledThisDay=!sched.length||sched.includes(dk);
+      if(!scheduledThisDay) return;
+      const taskType=getTaskType(item.key);
+      if(taskType==='timed'||taskType==='number'){
+        const target=getTimedTarget(item.key,dk)||0;
+        if(target>0){
+          const unit=getTimedUnit(item.key);
+          const ptsPerUnit=unit==='min'?getTaskPoints(item.key)/60:getTaskPoints(item.key);
+          total+=ptsPerUnit*target;
+        }
+      } else {
+        total+=getTaskPoints(item.key);
+      }
+    });
+    return total%1===0?total:parseFloat(total.toFixed(1));
+  }
+
+  el.innerHTML=pillars.map(pillar=>{
+    let rows='';
+
+    // Per-day max pts for pillar heading
+    const dayMaxPts=DAY_KEYS.map(dk=>pillarDayMaxPts(pillar,dk));
+
+    // Fixed column widths — shared by heading and all task rows
+    const C_ICON='20px', C_NOTES='26px', C_FREQ='40px', C_DEL='22px';
+    {
+      const staticItems=SCHEDULABLE.filter(s=>s.pillar===pillar&&!getHiddenTasks().includes(s.key));
+      const customItems=getCustomTasks().filter(t=>t.pillar===pillar);
+      const allItems=[...staticItems,...customItems];
+      rows=allItems.map(item=>{
+        const sched=getSchedule(item.key);
+        const metricDef=Object.values(METRIC_DEFS_STATIC).flat().find(m=>m.key===item.key);
+        const targetKey=metricDef?.targetKey||('_sched_'+item.key);
+        const savedTarget=state.settings[targetKey]??null;
+        const target=savedTarget!==null?Math.max(1,parseInt(savedTarget)||1):7;
+        const selectedCount=sched.length;
+        const targetMet=selectedCount>=target;
+        const counterCol_=targetMet?'var(--accent)':'var(--danger)';
+        const taskType=getTaskType(item.key);
+        const typeIcon=TASK_TYPE_ICONS[taskType]||'◈';
+        const cfg=getTaskConfig(item.key);
+        const customLabel=cfg.label||(customItems.find(c=>c.key===item.key)?.label)||null;
+        const displayLabel=customLabel||item.label;
+        const isCustom=!!customItems.find(c=>c.key===item.key);
+
+        const dayBtns=DAYS.map((d,i)=>{
+          const dk=DAY_KEYS[i];
+          const on=sched.includes(dk);
+          const isToday=dk===todayKey_;
+          return`<button class="day-btn ${on?'on':''} ${isToday?'today-marker':''}"
+            onclick="toggleScheduleDay('${item.key}','${dk}')"
+            title="${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]}">${d}</button>`;
+        }).join('');
+
+
+        // freqInput — always fixed width C_FREQ
+        let freqInput, dayRow;
+        if(taskType==='limit'){
+          const maxAllowed=cfg.maxAllowed??5;
+          const graceGrid=cfg.graceGrid||{mon:0,tue:0,wed:0,thu:0,fri:0,sat:0,sun:0};
+          freqInput=`<input type="number" min="0" max="24" step="0.5" value="${maxAllowed}"
+            style="width:${C_FREQ};height:26px;background:var(--surface2);border:1px solid var(--accent);color:var(--accent);font-family:'IBM Plex Mono',monospace;font-size:10px;padding:0;text-align:center;box-sizing:border-box;flex-shrink:0;"
+            onchange="setTaskConfig('${item.key}',{maxAllowed:parseFloat(this.value)||5})" title="Max allowed (h)">`;
+          dayRow=`<div style="display:flex;gap:3px;flex-shrink:0;">
+            ${DAY_KEYS.map(dk=>`<input type="number" min="0" max="24" step="0.5" value="${graceGrid[dk]??0}"
+              style="width:${COL_DAY};height:26px;text-align:center;background:var(--surface2);border:1px solid ${dk===todayKey_?'var(--accent)':'var(--border)'};color:var(--text-dim);font-family:'IBM Plex Mono',monospace;font-size:9px;padding:0;box-sizing:border-box;"
+              onchange="const g=(getTaskConfig('${item.key}').graceGrid)||{mon:0,tue:0,wed:0,thu:0,fri:0,sat:0,sun:0};g['${dk}']=parseFloat(this.value)||0;setTaskConfig('${item.key}',{graceGrid:g});">`).join('')}
+          </div>`;
+        } else if(taskType==='timed'||(taskType==='number'&&getTimedTarget(item.key,'mon')>0)){
+          const unit=getTimedUnit(item.key);
+          const isMins=unit==='min';
+          const timedHrs=getTaskConfig(item.key).timedHours||{mon:isMins?15:0,tue:isMins?15:0,wed:isMins?15:0,thu:isMins?15:0,fri:isMins?15:0,sat:0,sun:0};
+          const timedTotal=DAY_KEYS.reduce((a,dk)=>a+(parseFloat(timedHrs[dk])||0),0);
+          freqInput=`<div style="width:${C_FREQ};height:26px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:var(--surface2);border:1px solid var(--border);box-sizing:border-box;">
+            <span style="font-size:10px;color:var(--accent);font-family:'IBM Plex Mono',monospace;">${timedTotal%1===0?timedTotal:timedTotal.toFixed(1)}${isMins?'m':'h'}</span>
+          </div>`;
+          dayRow=`<div style="display:flex;gap:3px;flex-shrink:0;">
+            ${DAY_KEYS.map(dk=>`<input type="number" min="0" max="${isMins?300:24}" step="${isMins?5:0.5}" value="${timedHrs[dk]??0}"
+              style="width:${COL_DAY};height:26px;text-align:center;background:var(--surface2);border:1px solid ${dk===todayKey_?'var(--accent)':'var(--border)'};color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;padding:0;box-sizing:border-box;"
+              onchange="const h=getTaskConfig('${item.key}').timedHours||{};h['${dk}']=parseFloat(this.value)||0;setTaskConfig('${item.key}',{timedHours:h});renderScheduleGrid();">`).join('')}
+          </div>`;
+        } else {
+          freqInput=`<input type="number" min="1" max="7" step="1" value="${target}"
+            style="width:${C_FREQ};height:26px;background:var(--surface2);border:1px solid ${counterCol_};color:${counterCol_};font-family:'IBM Plex Mono',monospace;font-size:10px;padding:0;text-align:center;box-sizing:border-box;flex-shrink:0;"
+            onchange="state.settings['${targetKey}']=parseInt(this.value)||1;save();renderScheduleGrid();renderPillarScores();" title="Target ×/week">`;
+          dayRow=`<div style="display:flex;gap:3px;flex-shrink:0;">
+            ${DAYS.map((d,i)=>{
+              const dk=DAY_KEYS[i];
+              const on=sched.includes(dk);
+              const isToday=dk===todayKey_;
+              return`<button class="day-btn ${on?'on':''} ${isToday?'today-marker':''}"
+                onclick="toggleScheduleDay('${item.key}','${dk}')"
+                title="${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]}">${d}</button>`;
+            }).join('')}
+          </div>`;
+        }
+
+        // Right-side config panel content (pts + duration/unit stacked)
+        const notesOpen=openSettingsNotesPanels.has(item.key);
+        const noteVal=getTaskNote(item.key);
+        const hasNotes=noteVal.trim().length>0;
+
+        // Right panel: confirmed layout
+        // - notes textarea fixed height matching right column
+        // - pts input 36×36, same for all types
+        // - pts/h label split over 2 lines for timed
+        // - bottom row 22px height: h/m for timed+limit, dur input for single, FULL DAY badge for fullday
+        const NOTES_H='62px';
+        const PTS_W='36px', PTS_H='36px';
+        const BOT_H='22px';
+
+        const rightPanelContent=()=>{
+          const dur=cfg.duration||20;
+          const isTimed=taskType==='timed'||taskType==='number';
+          const isLimit=taskType==='limit';
+          const isFullday=taskType==='fullday';
+
+          const ptsLabelHtml=isTimed
+            ?`<span style="font-size:9px;color:var(--text-dimmer);font-family:'IBM Plex Mono',monospace;line-height:1.2;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;"><span>pts</span><span>/h</span></span>`
+            :`<span style="font-size:9px;color:var(--text-dimmer);font-family:'IBM Plex Mono',monospace;line-height:1.2;">pts</span>`;
+
+          const ptsRow=`<div style="display:flex;align-items:center;gap:4px;">
+            <input type="number" min="0.5" max="999" step="0.5" value="${getTaskPoints(item.key)}"
+              style="width:${PTS_W};height:${PTS_H};background:var(--surface2);border:1px solid var(--border);color:var(--accent);font-family:'IBM Plex Mono',monospace;font-size:12px;padding:0;text-align:center;box-sizing:border-box;flex-shrink:0;"
+              onchange="setTaskPoints('${item.key}',this.value)">
+            ${ptsLabelHtml}
+          </div>`;
+
+          let botRow='';
+          if(isTimed||isLimit){
+            const unit=getTimedUnit(item.key);
+            botRow=`<div style="display:flex;gap:3px;margin-top:4px;">
+              <button onclick="setTimedUnit('${item.key}','hrs')"
+                style="flex:1;height:${BOT_H};background:none;border:1px solid ${unit==='hrs'?'var(--accent)':'var(--border)'};color:${unit==='hrs'?'var(--accent)':'var(--text-dimmer)'};font-family:'IBM Plex Mono',monospace;font-size:10px;cursor:pointer;padding:0;box-sizing:border-box;">h</button>
+              <button onclick="setTimedUnit('${item.key}','min')"
+                style="flex:1;height:${BOT_H};background:none;border:1px solid ${unit==='min'?'var(--accent)':'var(--border)'};color:${unit==='min'?'var(--accent)':'var(--text-dimmer)'};font-family:'IBM Plex Mono',monospace;font-size:10px;cursor:pointer;padding:0;box-sizing:border-box;">m</button>
+            </div>`;
+          } else if(isFullday){
+            botRow=`<div style="margin-top:4px;">
+              <div style="height:${BOT_H};border:1px solid var(--border);border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:8px;color:var(--text-dimmer);font-family:'IBM Plex Mono',monospace;letter-spacing:0.1em;box-sizing:border-box;">FULL DAY</div>
+            </div>`;
+          } else {
+            // single — duration input
+            botRow=`<div style="display:flex;align-items:center;gap:3px;margin-top:4px;">
+              <input type="number" min="1" max="480" step="5" value="${dur}"
+                style="width:${PTS_W};height:${BOT_H};background:var(--surface2);border:1px solid var(--border);color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:9px;padding:0;text-align:center;box-sizing:border-box;flex-shrink:0;"
+                onchange="setTaskConfig('${item.key}',{duration:parseFloat(this.value)||20})">
+              <span style="font-size:9px;color:var(--text-dimmer);font-family:'IBM Plex Mono',monospace;">min</span>
+            </div>`;
+          }
+          return ptsRow+botRow;
+        };
+
+        // Container 2 — only shown when notes open
+        const container2=notesOpen?`<div style="padding:4px 0 6px 0;">
+          <div style="display:flex;align-items:center;gap:4px;margin-bottom:6px;">
+            ${freqInput}
+            ${dayRow}
+          </div>
+          <div style="display:flex;gap:8px;align-items:flex-start;">
+            <textarea
+              style="flex:1;height:${NOTES_H};background:var(--bg);border:1px solid var(--border);color:var(--text-dim);font-family:'IBM Plex Mono',monospace;font-size:11px;padding:0.4rem 0.5rem;resize:none;line-height:1.7;box-sizing:border-box;"
+              placeholder="Method / notes..."
+              onchange="saveTaskNote('${item.key}',this.value)"
+              onblur="saveTaskNote('${item.key}',this.value)">${noteVal}</textarea>
+            <div style="flex-shrink:0;">
+              ${rightPanelContent()}
+            </div>
+          </div>
+        </div>`:'';
+
+        return`<div style="border-bottom:1px solid var(--border);padding:0.3rem 0;">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <button onclick="cycleTaskType('${item.key}')" title="${TASK_TYPE_LABELS[taskType]}"
+              style="background:none;border:none;color:var(--accent);font-size:13px;cursor:pointer;padding:0;flex-shrink:0;width:${C_ICON};text-align:center;">${typeIcon}</button>
+            <input value="${displayLabel}"
+              style="background:none;border:none;border-bottom:1px solid transparent;color:var(--text);font-size:12px;flex:1;min-width:0;padding:0;"
+              onchange="renameTask('${item.key}',this.value)"
+              onfocus="this.style.borderBottomColor='var(--accent)'"
+              onblur="this.style.borderBottomColor='transparent'">
+            <button onclick="toggleSettingsNotes('${item.key}')"
+              style="background:none;border:1px solid ${notesOpen?'var(--accent)':(hasNotes?'var(--accent)':'var(--border)')};color:${notesOpen?'var(--accent)':(hasNotes?'var(--accent)':'var(--text-dimmer)')};font-size:10px;font-family:'IBM Plex Mono',monospace;cursor:pointer;width:${C_NOTES};height:22px;flex-shrink:0;padding:0;"
+              title="Notes">${notesOpen?'✕':'ℹ'}</button>
+            <button onclick="${isCustom?`deleteCustomTask('${item.key}')`:`confirmDeleteStaticTask('${item.key}',this)`}"
+              style="background:none;border:none;color:#8a4a4a;font-size:16px;line-height:1;cursor:pointer;padding:0;width:${C_DEL};flex-shrink:0;text-align:center;"
+              title="${isCustom?'Delete':'Remove'}">×</button>
+          </div>
+          ${container2}
+        </div>`;
+      }).join('');
+    }
+
+    return`<div style="margin-bottom:1.25rem;">
+      <div style="padding:0.4rem 0 0.3rem;border-bottom:1px solid var(--border);margin-bottom:0.25rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px;">
+          <div style="font-size:10px;letter-spacing:0.18em;color:${pillarColors_[pillar]};text-transform:uppercase;">${pillarNames[pillar]||pillar.toUpperCase()}</div>
+          <button class="btn-sm" onclick="addCustomTask('${pillar}')" style="font-size:14px;padding:0;width:22px;line-height:1;text-align:center;">+</button>
+        </div>
+        <div style="display:flex;gap:3px;padding-left:24px;">
+          ${DAY_KEYS.map((dk,i)=>{
+            const v=dayMaxPts[i];
+            const isToday=dk===todayKey_;
+            const col=isToday?'var(--accent)':'var(--text-dimmer)';
+            return`<div style="width:${COL_DAY};text-align:center;font-family:'IBM Plex Mono',monospace;">
+              <div style="font-size:8px;color:${col};letter-spacing:0.05em;">${['M','T','W','T','F','S','S'][i]}</div>
+              <div style="font-size:8px;color:${col};">${v||'·'}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+      ${rows}
+    </div>`;
+  }).join('');
+}
+
+// ── TASK CONFIG SYSTEM ───────────────────────────────────
+const TASK_TYPES=['single','fullday','timed','limit'];
+const TASK_TYPE_ICONS={single:'◈',fullday:'▣',timed:'⏱',limit:'⊘'};
+const TASK_TYPE_LABELS={single:'Single',fullday:'Full day',timed:'Time-based',limit:'Limit'};
+
+// Default task types for existing tasks
+const DEFAULT_TASK_TYPES={
+  // Health daily — single
+  gratitude:'single',affirmations:'single',teeth:'single',neck:'single',kegels:'single',
+  // Health scheduled — fullday or single
+  eatclean:'fullday',alcohol:'fullday',porn:'fullday',
+  supps:'single',outside:'single',strength:'single',mobility:'single',cold:'single',
+  // Phone — limit
+  phone:'limit',
+  // Work — timed
+  job:'timed',research:'timed',projects:'timed',
+  // CH
+  mandarin:'number',kungfu:'single',qigong:'single',
+  // Social
+  social:'single',challenge:'single',
+  // Admin
+  tidy:'single',finance:'single',
+};
+
+function getTaskConfig(key){
+  return state.settings.taskConfig?.[key]||{};
+}
+
+function getTaskType(key){
+  return getTaskConfig(key).type || DEFAULT_TASK_TYPES[key] || 'single';
+}
+
+function getTaskLabel(key){
+  // Custom label overrides static label
+  return getTaskConfig(key).label || null;
+}
+
+function setTaskConfig(key, updates){
+  if(!state.settings.taskConfig) state.settings.taskConfig={};
+  if(!state.settings.taskConfig[key]) state.settings.taskConfig[key]={};
+  Object.assign(state.settings.taskConfig[key], updates);
+  save();
+  renderCheckin();
+  renderPillarScores();
+  renderStatusBar();
+}
+
+const openDurationPanels=new Set();
+const openSettingsNotesPanels=new Set();
+
+function toggleSettingsNotes(key){
+  if(openSettingsNotesPanels.has(key)) openSettingsNotesPanels.delete(key);
+  else openSettingsNotesPanels.add(key);
+  renderScheduleGrid();
+}
+
+function cycleTaskType(key){
+  const current=getTaskType(key);
+  const idx=TASK_TYPES.indexOf(current);
+  const next=TASK_TYPES[(idx+1)%TASK_TYPES.length];
+  setTaskConfig(key,{type:next});
+  renderScheduleGrid();
+}
+
+function setTimedUnit(key, unit){
+  setTaskConfig(key,{timedUnit:unit});
+  renderScheduleGrid();
+}
+
+// Custom tasks added by user (not in METRIC_DEFS_STATIC)
+function getCustomTasks(){
+  return state.settings.customTasks||[];
+}
+
+function addCustomTask(pillar){
+  if(!state.settings.customTasks) state.settings.customTasks=[];
+  const id='task_'+Date.now();
+  state.settings.customTasks.push({key:id, label:'New task', pillar, calLabel:'New task', calPillar:pillar});
+  // Add to schedule with no days selected
+  if(!state.schedule) state.schedule={};
+  if(!state.schedule[id]) state.schedule[id]=[];
+  setTaskConfig(id,{type:'single',label:'New task'});
+  save();
+  renderScheduleGrid();
+  renderCheckin();
+}
+
+function renameTask(key, newLabel){
+  if(!newLabel.trim()) return;
+  setTaskConfig(key,{label:newLabel.trim()});
+  // Also update in customTasks if it's a custom task
+  const ct=getCustomTasks().find(t=>t.key===key);
+  if(ct){ ct.label=newLabel.trim(); ct.calLabel=newLabel.trim(); save(); }
+  renderCheckin();
+}
+
+function confirmDeleteStaticTask(key, btn){
+  // Replace the × with a small confirm row
+  const row=btn.closest('[style*="border-bottom"]');
+  if(!row) return;
+  const existing=row.querySelector('.del-confirm');
+  if(existing){ existing.remove(); btn.style.display=''; return; }
+  btn.style.display='none';
+  const conf=document.createElement('div');
+  conf.className='del-confirm';
+  conf.style.cssText='font-size:10px;color:var(--danger);display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:2px 0 4px;';
+  conf.innerHTML=`<span>Remove?</span>
+    <button onclick="this.closest('.del-confirm').previousSibling.style.display='';this.closest('.del-confirm').remove();"
+      style="background:none;border:1px solid var(--border);color:var(--text-dimmer);font-size:9px;cursor:pointer;padding:1px 5px;">NO</button>
+    <button onclick="deleteStaticTask('${key}')"
+      style="background:none;border:1px solid var(--danger);color:var(--danger);font-size:9px;cursor:pointer;padding:1px 5px;">YES</button>`;
+  row.appendChild(conf);
+}
+
+function deleteStaticTask(key){
+  // Hide from SCHEDULABLE by adding to a hidden list, remove from scoring
+  if(!state.settings.hiddenTasks) state.settings.hiddenTasks=[];
+  if(!state.settings.hiddenTasks.includes(key)) state.settings.hiddenTasks.push(key);
+  save(); renderScheduleGrid(); renderCheckin(); renderPillarScores();
+}
+
+function deleteCustomTask(key){
+  state.settings.customTasks=(state.settings.customTasks||[]).filter(t=>t.key!==key);
+  delete state.schedule[key];
+  save(); renderScheduleGrid(); renderCheckin();
+}
+
+// Returns tasks scheduled for a given day (by DAY_KEY e.g. 'mon')
+function getTasksForDay(dayKey){
+  return SCHEDULABLE.filter(item=>{
+    const sched=getSchedule(item.key);
+    return sched.length===0 || sched.includes(dayKey);
+  });
+}
+
+
+const DEFAULT_CHALLENGES = [
+  {id:'c1',text:'Make eye contact and smile at 3 strangers today',level:'beginner'},
+  {id:'c2',text:'Ask someone nearby for the time, even if you have your phone',level:'beginner'},
+  {id:'c3',text:'Give a genuine compliment to a stranger',level:'beginner'},
+  {id:'c4',text:'Start a conversation with someone in a queue or waiting area',level:'beginner'},
+  {id:'c5',text:'Ask a shop assistant for a recommendation and follow up with a question',level:'beginner'},
+  {id:'c6',text:'Say hello and introduce yourself to a neighbour or someone in your building',level:'beginner'},
+  {id:'c7',text:'Sit somewhere public alone for 20 minutes without looking at your phone',level:'beginner'},
+  {id:'c8',text:'Join a group activity or class where you know no one',level:'intermediate'},
+  {id:'c9',text:'Approach a group of people at a social event and introduce yourself',level:'intermediate'},
+  {id:'c10',text:'Strike up a conversation at a café or bar and keep it going for 5+ minutes',level:'intermediate'},
+  {id:'c11',text:'Ask someone you find interesting if they want to grab a coffee',level:'intermediate'},
+  {id:'c12',text:'Go to a venue alone and initiate at least one conversation',level:'intermediate'},
+  {id:'c13',text:'Disagree with someone politely in conversation and hold your position calmly',level:'intermediate'},
+  {id:'c14',text:'Speak to someone in Mandarin in public, even just a greeting',level:'intermediate'},
+  {id:'c15',text:'Pay for a stranger\'s coffee or meal without making it a big deal',level:'intermediate'},
+  {id:'c16',text:'Attend a meetup or event in a field you\'re interested in and talk to 3 people',level:'advanced'},
+  {id:'c17',text:'Share an opinion or short story in a group setting you don\'t normally speak in',level:'advanced'},
+  {id:'c18',text:'Ask someone on a date or to a specific activity',level:'advanced'},
+  {id:'c19',text:'Do something visibly unconventional in public and stay completely calm',level:'advanced'},
+  {id:'c20',text:'Lead a conversation in a group of people you don\'t know well for 10+ minutes',level:'advanced'},
+];
+
+// ── STATE ───────────────────────────────────────────────
+let state = {
+  today:{}, weeklyDots:{}, history:[], contacts:[], adminItems:[],
+  challenges:{completed:[],activeId:null,activeWeek:null},
+  customChallenges:[],
+  settings:{alcohol:3,porn:3,supps:4,outside:2,strength:2,mobility:3,cold:1,phone:5,research:2,projects:3,eatclean:3},
+  dayScore:0, photoData:null
+};
+const SK='myevolution_v2';
+let graphRange=30, challengeFilter='all', histTab='graph';
+let editingDate=null;
+let editingBuffer={}; // always the working copy for the currently displayed day
+
+function editingDayKey(){
+  const d=new Date((editingDate||todayKey())+'T00:00:00');
+  const map=[6,0,1,2,3,4,5];
+  return DAY_KEYS[map[d.getDay()]];
+}
+
+function editingDayKeyFor(dateStr){
+  const d=new Date(dateStr+'T00:00:00');
+  const map=[6,0,1,2,3,4,5];
+  return DAY_KEYS[map[d.getDay()]];
+}
+
+function loadEditingBuffer(date){
+  editingDate=date;
+  const tk=todayKey();
+  if(date===tk){
+    editingBuffer=state.today;
+  } else {
+    const hist=state.history.find(h=>h.date===date);
+    if(hist){
+      // Flatten toggles onto top level so entry.kungfu etc work correctly
+      const flat={...hist};
+      if(hist.toggles) Object.assign(flat, hist.toggles);
+      editingBuffer=flat;
+    } else {
+      editingBuffer={date:date};
+    }
+  }
+}
+
+function getEditingEntry(){ return editingBuffer; }
+
+function setEditingEntry(updates){
+  Object.assign(editingBuffer, updates);
+  if(editingDate===todayKey()){
+    Object.assign(state.today, updates);
+  }
+  save();
+}
+
+function load(){
+  try{
+    const raw=window.__morpholve_raw__||localStorage.getItem(SK);
+    if(raw){const s=JSON.parse(raw);state={...state,...s};}
+    const old=window.__morpholve_v1__||localStorage.getItem('myevolution_v1');
+    if(old&&!raw){const s=JSON.parse(old);state={...state,...s};if(!state.challenges)state.challenges={completed:[],activeId:null,activeWeek:null};save();}
+  }catch(e){}
+  // Guarantee all settings keys exist with safe numeric defaults
+  const defaults={alcohol:3,porn:3,supps:4,outside:2,strength:2,mobility:3,cold:1,phone:5,eatclean:3,
+    weights:{health:35,work:30,ch:20,inter:15},
+    taskPoints:{
+      phone:5, gratitude:2, affirmations:2, teeth:2, neck:2, kegels:1,
+      strength:2, mobility:2, cold:2, supps:1, outside:3,
+      eatclean:2, alcohol:3, porn:3,
+      kungfu:1, qigong:1, mandarin:1,
+      social:1, challenge:1, tidy:1, finance:1,
+    },
+    pillars:[
+      {key:'health', name:'Health',     weight:35, color:'#7fb3a0', scoringType:'toggle-points'},
+      {key:'work',   name:'Vocation',   weight:30, color:'#7a9bbf', scoringType:'hours'},
+      {key:'inter',  name:'Social',     weight:15, color:'#b88fb8', scoringType:'social'},
+      {key:'ch',     name:'Chang Hong', weight:20, color:'#c8a96e', scoringType:'mixed'},
+    ],
+    workHours:{
+      job:{mon:7,tue:7,wed:7,thu:7,fri:7,sat:0,sun:0},
+      research:{mon:0,tue:0,wed:1,thu:0,fri:1,sat:0,sun:0},
+      projects:{mon:0,tue:2,wed:0,thu:2,fri:0,sat:0,sun:0}
+    }
+  };
+  state.settings=Object.assign({},defaults,state.settings);
+  // Migrate old jobHours to new workHours
+  if(state.settings.jobHours&&!state.settings.workHours?.job){
+    if(!state.settings.workHours) state.settings.workHours={};
+    state.settings.workHours.job=state.settings.jobHours;
+    delete state.settings.jobHours;
+  }
+  if(!state.settings.workHours||typeof state.settings.workHours!=='object') state.settings.workHours={...defaults.workHours};
+  // Ensure each work item has all day keys
+  ['job','research','projects'].forEach(key=>{
+    if(!state.settings.workHours[key]) state.settings.workHours[key]={...defaults.workHours[key]};
+    DAY_KEYS.forEach(dk=>{ if(state.settings.workHours[key][dk]===undefined) state.settings.workHours[key][dk]=0; });
+  });
+  Object.keys(state.settings).forEach(k=>{
+    if(['workHours','jobHours','pillars','weights','taskPoints','taskConfig','customTasks','hiddenTasks'].includes(k)) return;
+    if(isNaN(Number(state.settings[k]))||!state.settings[k]) state.settings[k]=defaults[k]||1;
+  });
+  if(!state.settings.taskConfig) state.settings.taskConfig={};
+  if(!state.settings.customTasks) state.settings.customTasks=[];
+  // Migrate legacy workHours into taskConfig.timedHours
+  if(state.settings.workHours){
+    WORK_ITEMS.forEach(item=>{
+      if(state.settings.workHours[item.key]&&!state.settings.taskConfig[item.key]?.timedHours){
+        if(!state.settings.taskConfig[item.key]) state.settings.taskConfig[item.key]={};
+        state.settings.taskConfig[item.key].timedHours={...state.settings.workHours[item.key]};
+      }
+    });
+  }
+  // Seed default timedHours and type for work tasks if not set
+  WORK_ITEMS.forEach(item=>{
+    if(!state.settings.taskConfig[item.key]) state.settings.taskConfig[item.key]={};
+    if(!state.settings.taskConfig[item.key].type) state.settings.taskConfig[item.key].type='timed';
+    if(!state.settings.taskConfig[item.key].timedHours) state.settings.taskConfig[item.key].timedHours={...item.defaults};
+    if(!state.settings.taskConfig[item.key].timedUnit) state.settings.taskConfig[item.key].timedUnit='hrs';
+  });
+  // Pre-populate phone limit config defaults
+  if(!state.settings.taskConfig.phone) state.settings.taskConfig.phone={type:'limit',maxAllowed:5,graceGrid:{mon:0,tue:0,wed:0,thu:0,fri:0,sat:0,sun:0}};
+  if(!state.settings.taskConfig.mandarin) state.settings.taskConfig.mandarin={timedUnit:'min',timedHours:{mon:15,tue:15,wed:15,thu:15,fri:15,sat:15,sun:15}};
+}
+// ── STORAGE LAYER ───────────────────────────────────────
+// Uses @capacitor/preferences on native, localStorage in browser
+const Storage = {
+  async get(key) {
+    try {
+      if (window.Capacitor?.isNativePlatform()) {
+        const { value } = await window.Capacitor.Plugins.Preferences.get({ key });
+        return value;
+      }
+    } catch(e) {}
+    return localStorage.getItem(key);
+  },
+  async set(key, value) {
+    try {
+      if (window.Capacitor?.isNativePlatform()) {
+        await window.Capacitor.Plugins.Preferences.set({ key, value });
+        return;
+      }
+    } catch(e) {}
+    localStorage.setItem(key, value);
+  },
+  async remove(key) {
+    try {
+      if (window.Capacitor?.isNativePlatform()) {
+        await window.Capacitor.Plugins.Preferences.remove({ key });
+        return;
+      }
+    } catch(e) {}
+    localStorage.removeItem(key);
+  }
+};
+
+function save(){ Storage.set(SK, JSON.stringify(state)); }
+
+// ── DATE ────────────────────────────────────────────────
+function todayKey(){const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+function weekKey(){const d=new Date(),j=new Date(d.getFullYear(),0,1),w=Math.ceil(((d-j)/86400000+j.getDay()+1)/7);return `${d.getFullYear()}-W${String(w).padStart(2,'0')}`;}
+function getWeekDates(){const d=new Date(),day=d.getDay(),m=new Date(d);m.setDate(d.getDate()-(day===0?6:day-1));return Array.from({length:7},(_,i)=>{const dd=new Date(m);dd.setDate(m.getDate()+i);const yr=dd.getFullYear(),mo=String(dd.getMonth()+1).padStart(2,'0'),da=String(dd.getDate()).padStart(2,'0');return`${yr}-${mo}-${da}`;});}
+function fmtDate(iso){return new Date(iso+'T00:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
+function fmtShort(iso){return new Date(iso+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});}
+function daysSince(iso){const d=new Date(iso+'T00:00:00'),t=new Date();t.setHours(0,0,0,0);return Math.floor((t-d)/86400000);}
+
+// ── INIT ────────────────────────────────────────────────
+function init(){
+  load();
+  const tk=todayKey();
+  if(!state.today.date||state.today.date!==tk) state.today={date:tk};
+  if(!state.weeklyDots[weekKey()]) state.weeklyDots[weekKey()]={};
+  if(!state.challenges) state.challenges={completed:[],activeId:null,activeWeek:null};
+  if(!state.customChallenges) state.customChallenges=[];
+  if(!state.schedule) state.schedule={};
+  if(!state.birthdays) state.birthdays=[];
+  loadEditingBuffer(tk);
+  injectPillarStyles();
+  renderCheckinPillars();
+  document.getElementById('today-date').textContent=fmtDate(tk).toUpperCase()+' ';
+  document.getElementById('week-num').textContent=weekKey().split('W')[1];
+  loadSettings();renderCheckin();renderWeeklyDots();renderStatusBar();renderPillarScores();
+  applyPillarNames();
+  renderBirthdayAlert();
+}
+
+// ── SETTINGS ────────────────────────────────────────────
+const WORK_ITEMS=[
+  {key:'job',     label:'Job / active work', defaults:{mon:7,tue:7,wed:7,thu:7,fri:7,sat:0,sun:0}},
+  {key:'research',label:'Research + News',   defaults:{mon:0,tue:0,wed:1,thu:0,fri:1,sat:0,sun:0}},
+  {key:'projects',label:'Personal projects', defaults:{mon:0,tue:2,wed:0,thu:2,fri:0,sat:0,sun:0}},
+];
+
+function getWorkHours(key){
+  // Primary: taskConfig timedHours (new unified storage)
+  const timedHours=(state.settings.taskConfig||{})[key]?.timedHours;
+  if(timedHours) return timedHours;
+  // Fallback: legacy workHours (existing user data)
+  if(state.settings.workHours?.[key]) return state.settings.workHours[key];
+  // Default
+  return WORK_ITEMS.find(w=>w.key===key)?.defaults||{};
+}
+
+function saveWorkHour(key, dk, val){
+  // Write to taskConfig.timedHours — unified storage
+  if(!state.settings.taskConfig) state.settings.taskConfig={};
+  if(!state.settings.taskConfig[key]) state.settings.taskConfig[key]={};
+  if(!state.settings.taskConfig[key].timedHours){
+    // Seed from existing data or defaults
+    state.settings.taskConfig[key].timedHours={...getWorkHours(key)};
+  }
+  state.settings.taskConfig[key].timedHours[dk]=parseFloat(val)||0;
+  save(); renderPillarScores(); renderStatusBar(); renderScheduleGrid(); renderCheckin();
+}
+
+function loadSettings(){
+  // Freq targets are now inline in check-in; renderCheckin picks them up from state.settings
+  // No DOM inputs to populate here — settings are saved directly via inline inputs
+}
+
+function saveSettings(){
+  // Freq targets saved directly via inline inputs in check-in; nothing to read here
+  save(); renderPillarScores(); toast('Settings saved');
+}
+
+// ── TASK NOTES ───────────────────────────────────────────
+const DEFAULT_NOTES = {
+  neck: `8 × 5s chin tucks (~45s)\n4 × 10s side-to-side neck tilts (~45s)\n4 × 5s neck rotations (~45s)\n10 × shoulder rolls (~45s)`,
+  kungfu: `Forms practice / pad work / bag work / shadow boxing\nNote combinations or techniques worked on`,
+  qigong: `8 Brocades or chosen form\nFocus on breath coordination and slow transitions`,
+  strength: `Push: bench/OHP/push-ups\nPull: rows/pull-ups\nLegs: squats/deadlifts/lunges\nCore: planks/hollow holds\nLog sets × reps`,
+  mobility: `Hip flexor stretch 2×30s each\nHamstring stretch 2×30s each\nT-spine rotation 10 reps\nAnkle circles 10 each\nDeep squat hold 2×30s`,
+  kegels: `3 sets × 12 reps\nContract hard for 3s, release fully, rest 3s between reps\nDo seated or standing`,
+  mandarin: `Goal: 15 min minimum\nOptions: Duolingo, Anki cards, HelloChinese, shadowing audio, writing characters`,
+  gratitude: `Write or mentally state 3 specific things you are grateful for today`,
+  affirmations: `State your identity affirmations clearly and with conviction`,
+  supplements: `Log what you took`,
+  eatclean: `Whole foods, minimal processed, adequate protein\nNote anything that didn't fit`,
+  job: `Log what you worked on, applied for, or progressed`,
+  research: `Robotics/engineering news, papers, YouTube deep dives\nNote key takeaways`,
+  projects: `Log what project and what was achieved this session`,
+};
+
+// ── METRIC DEFINITIONS ───────────────────────────────────
+// Static definitions per pillar key — will be driven by task config in future
+const METRIC_DEFS_STATIC = {
+  ch: [
+    { key:'mandarin', label:'Mandarin', freq:'goal: 15min', type:'number', id:'n-mandarin', min:0, max:300, step:5, unit:'min', onChange:'saveNumeric(\'mandarin\')' },
+    { key:'kungfu',   label:'Kung Fu',  freq:'daily',       type:'toggle' },
+    { key:'qigong',   label:'Qi Gong',  freq:'daily',       type:'toggle' },
+  ],
+  health: [
+    { key:'gratitude',    label:'Gratefulness',          freq:'daily',       type:'toggle' },
+    { key:'affirmations', label:'Affirmations',           freq:'daily',       type:'toggle' },
+    { key:'teeth',        label:'Brush teeth ×2',        freq:'daily',       type:'toggle' },
+    { key:'neck',         label:'Neck mobility',          freq:'daily',       type:'toggle' },
+    { key:'kegels',       label:'Kegels',                 freq:'3×12',        type:'toggle' },
+    { key:'eatclean',     label:'Eat clean',              freq:'once/day',    type:'toggle' },
+    { key:'phone',        label:'Phone usage',            freq:'≤3h = max',   type:'phone'  },
+    { key:'alcohol',      label:'Alcohol-free',           freq:'entire day',  type:'toggle' },
+    { key:'porn',         label:'Conscious Digitisation', freq:'entire day',  type:'toggle' },
+    { key:'supps',        label:'Supplements',            freq:'once/day',    type:'toggle' },
+    { key:'outside',      label:'Be outside',             freq:'once/day',    type:'toggle' },
+    { key:'strength',     label:'Strength workout',       freq:'once/day',    type:'toggle' },
+    { key:'mobility',     label:'Mobility workout',       freq:'once/day',    type:'toggle' },
+    { key:'cold',         label:'Cold dip',               freq:'once/day',    type:'toggle' },
+  ],
+  work: [
+    { key:'job',      label:'Job / active work', freq:'see schedule', type:'number', id:'n-job',      min:0, max:16, step:0.5, unit:'hrs', onChange:'saveNumeric(\'job\')' },
+    { key:'research', label:'Research + News',   freq:'see schedule', type:'number', id:'n-research', min:0, max:12, step:0.5, unit:'hrs', onChange:'saveNumeric(\'research\')' },
+    { key:'projects', label:'Personal projects', freq:'see schedule', type:'number', id:'n-projects', min:0, max:16, step:0.5, unit:'hrs', onChange:'saveNumeric(\'projects\')' },
+  ],
+  inter: [
+    { key:'social',        label:'Social meetup',    freq:'1×/wk', type:'dot', dotId:'dots-social',    countId:'dc-social' },
+    { key:'challenge',     label:'Social challenge', freq:'1×/wk', type:'dot', dotId:'dots-challenge', countId:'dc-challenge' },
+    { key:'contacts-due',  label:'Contacts due',     freq:'',      type:'contacts-due' },
+    { key:'birthdays-due', label:'Birthdays',        freq:'',      type:'birthdays-due' },
+  ],
+  admin: [
+    { key:'tidy',      label:'Weekly tidy',     freq:'1×/wk', type:'dot', dotId:'dots-tidy',    countId:'dc-tidy' },
+    { key:'finance',   label:'Financial check', freq:'1×/wk', type:'dot', dotId:'dots-finance', countId:'dc-finance' },
+    { key:'admin-due', label:'Admin items',     freq:'',      type:'admin-due' },
+  ],
+};
+
+function getHiddenTasks(){ return state.settings.hiddenTasks||[]; }
+
+function getMetricDefs(pillarKey){
+  const hidden=getHiddenTasks();
+  const SPECIAL_TYPES=['contacts-due','birthdays-due','admin-due','dot','phone'];
+  const staticDefs=(METRIC_DEFS_STATIC[pillarKey]||[]).filter(m=>!hidden.includes(m.key)).map(m=>{
+    // Preserve special types — only apply live taskConfig type for regular tasks
+    const liveType=SPECIAL_TYPES.includes(m.type)?m.type:getTaskType(m.key);
+    const customLabel=getTaskLabel(m.key);
+    return {...m, type:liveType||m.type, label:customLabel||m.label};
+  });
+  const customTasks=getCustomTasks().filter(t=>t.pillar===pillarKey).map(t=>{
+    const cfg=getTaskConfig(t.key);
+    const type=getTaskType(t.key);
+    const label=cfg.label||t.label;
+    return{key:t.key, label, freq:'', type:type||'single'};
+  });
+  return [...staticDefs,...customTasks];
+}
+
+const openNotePanels = new Set();
+
+function getTaskNote(key){ return state.taskNotes?.[key] ?? (DEFAULT_NOTES[key]||''); }
+function saveTaskNote(key, val){ if(!state.taskNotes) state.taskNotes={}; state.taskNotes[key]=val; save(); }
+function toggleNotes(key, event){
+  if(event){ event.stopPropagation(); event.preventDefault(); }
+  if(openNotePanels.has(key)) openNotePanels.delete(key);
+  else openNotePanels.add(key);
+  // Update just the panel and button, don't re-render everything
+  const panel=document.getElementById(`notes-panel-${key}`);
+  const btn=document.getElementById(`notes-btn-${key}`);
+  if(panel) panel.style.display=openNotePanels.has(key)?'block':'none';
+  if(btn) btn.textContent=openNotePanels.has(key)?'✕':'ℹ';
+}
+
+function renderCheckin(){
+  const allPillars=[{key:'admin'},...getPillars()];
+  allPillars.forEach(({key:pillar})=>{
+    const body=document.getElementById(`body-${pillar}`);
+    if(!body)return;
+    const metrics=getMetricDefs(pillar);
+    body.innerHTML=metrics.map(m=>{
+      const noteVal=getTaskNote(m.key);
+      const hasNotes=noteVal.trim().length>0;
+      const isOpen=openNotePanels.has(m.key);
+      const notesPanel=`<div class="metric-notes-panel" id="notes-panel-${m.key}" style="display:${isOpen?'block':'none'}">
+          <div style="font-size:11px;color:var(--text-dim);font-family:'IBM Plex Mono',monospace;line-height:1.7;white-space:pre-wrap;padding:0.4rem 0.2rem;min-height:40px;">${hasNotes?noteVal.replace(/</g,'&lt;'):'<span style="color:var(--text-dimmer);font-style:italic;">No method set — edit in Settings</span>'}</div>
+        </div>`;
+
+      let control='';
+      const entry=getEditingEntry();
+      const eDK=editingDayKey();
+
+      // Skip timed items with 0 target hours today
+      if(m.type==='timed'||m.type==='number'){
+        const t=getTimedTarget(m.key,eDK);
+        if(t===0&&['job','research','projects'].includes(m.key)) return null;
+      }
+
+      // Skip SCHEDULABLE items where no days are selected at all (fully disabled)
+      const scheduledKeys=SCHEDULABLE.map(s=>s.key);
+      const isSchedulable=scheduledKeys.includes(m.key);
+      if(isSchedulable){
+        const sc=getSchedule(m.key);
+        // Has days set but today isn't one — skip entirely
+        if(sc.length>0&&!sc.includes(eDK)) return null;
+      }
+
+      if(m.type==='toggle'||m.type==='single'||m.type==='fullday'){
+        const on=!!entry[m.key];
+        control=`<button class="toggle ${on?'on':''}" id="t-${m.key}" onclick="toggleMetric('${m.key}')"></button>`;
+      } else if(m.type==='number'||m.type==='timed'){
+        const val=entry[m.key]!==undefined?entry[m.key]:'';
+        const unit=getTimedUnit(m.key);
+        const timedTarget=getTimedTarget(m.key,eDK);
+        let freqLabel=timedTarget>0?`target ${timedTarget}${unit}`:m.freq||'';
+        control=`<div class="metric-controls"><input class="num-input" type="number" id="n-${m.key}" min="0" max="${unit==='min'?300:24}" step="${unit==='min'?5:0.5}" placeholder="${unit}" value="${val}" onchange="saveNumeric('${m.key}');renderPillarScores();renderStatusBar();"><span class="unit-label">${unit}</span></div>`;
+        m._freqOverride=freqLabel;
+      } else if(m.type==='limit'||m.type==='phone'){
+        const val=entry[m.key]!==undefined?entry[m.key]:'';
+        const cfg=(state.settings.taskConfig||{})[m.key]||{};
+        const mmax=cfg.maxAllowed??5;
+        control=`<div class="metric-controls"><input class="num-input" type="number" id="n-${m.key}" min="0" max="24" step="0.5" placeholder="hrs" value="${val}" oninput="editingBuffer['${m.key}']=parseFloat(this.value)||0;renderPillarScores();renderStatusBar();" onchange="saveNumeric('${m.key}');renderPillarScores();renderStatusBar();"><span class="unit-label">hrs</span></div>`;
+        m._freqOverride=`max ${mmax}h`;
+      } else if(m.type==='dot'){
+        control=`<div class="metric-controls"><div class="week-dots" id="${m.dotId}"></div><span class="dot-count" id="${m.countId}">0/1</span></div>`;
+      } else if(m.type==='contacts-due'){
+        const due=state.contacts.filter(c=>{ const st=contactStatus(c); return st==='due'||st==='urgent'||st==='overdue'; })
+          .sort((a,b)=>{ const o={overdue:0,urgent:1,due:2}; return (o[contactStatus(a)]??3)-(o[contactStatus(b)]??3); });
+        if(due.length===0) return null;
+        const items=due.map(c=>{
+          const st=contactStatus(c);
+          const col=st==='overdue'?'var(--danger)':st==='urgent'?'#e0a840':'var(--text-dimmer)';
+          return`<div style="display:flex;align-items:center;justify-content:space-between;padding:0.3rem 0;border-bottom:1px solid var(--border);gap:0.5rem;">
+            <span style="font-size:12px;color:var(--text);">${c.name} <span style="color:${col};font-size:10px;">${st}</span></span>
+            <button class="btn-sm done-btn" onclick="markContacted(${c.id});renderCheckin();renderPillarScores();" style="font-size:9px;padding:2px 8px;">DONE</button>
+          </div>`;
+        }).join('');
+        return`<div style="border-bottom:1px solid var(--border);padding:0.4rem 0;" data-metric-key="contacts-due">
+          <div style="font-size:11px;letter-spacing:0.1em;color:var(--text-dimmer);text-transform:uppercase;padding:0.25rem 0 0.4rem;">Contacts Due</div>
+          ${items}
+        </div>`;
+      } else if(m.type==='birthdays-due'){
+        const active=(state.birthdays||[]).filter(b=>
+          ['today','yesterday','twodaysago'].includes(birthdayStatus(b)) && !hasWishedThisYear(b)
+        );
+        if(active.length===0) return null;
+        const items=active.map(b=>{
+          const st=birthdayStatus(b);
+          const stLabel={today:'TODAY',yesterday:'YESTERDAY',twodaysago:'2 DAYS AGO'}[st];
+          const col=st==='today'?'var(--accent)':'var(--danger)';
+          return`<div style="display:flex;align-items:center;justify-content:space-between;padding:0.3rem 0;border-bottom:1px solid var(--border);gap:0.5rem;">
+            <span style="font-size:12px;color:var(--text);">${b.first}${b.last?' '+b.last:''} <span style="color:${col};font-size:10px;">🎂 ${stLabel}</span></span>
+            <button class="btn-sm done-btn" onclick="markWished(${b.id});renderCheckin();renderPillarScores();" style="font-size:9px;padding:2px 8px;">WISHED</button>
+          </div>`;
+        }).join('');
+        return`<div style="border-bottom:1px solid var(--border);padding:0.4rem 0;" data-metric-key="birthdays-due">
+          <div style="font-size:11px;letter-spacing:0.1em;color:var(--text-dimmer);text-transform:uppercase;padding:0.25rem 0 0.4rem;">Birthdays</div>
+          ${items}
+        </div>`;
+      } else if(m.type==='admin-due'){
+        const today=todayKey();
+        const due=(state.adminItems||[]).filter(a=>{
+          if(a.done) return a.completedDate===today; // show completed-today items
+          if(!a.due) return true;
+          return a.due<=today;
+        }).sort((a,b)=>{
+          // completed today at bottom, then overdue oldest first, no-date last
+          if(a.done&&!b.done) return 1;
+          if(!a.done&&b.done) return -1;
+          if(!a.due&&!b.due) return 0;
+          if(!a.due) return 1;
+          if(!b.due) return -1;
+          return a.due.localeCompare(b.due);
+        });
+        if(due.length===0) return null;
+        const items=due.map(a=>{
+          const overdue=a.due&&a.due<today&&!a.done;
+          const dueToday=a.due===today;
+          const col=a.done?'var(--health)':overdue?'var(--danger)':dueToday?'var(--accent)':'var(--text-dimmer)';
+          const tag=a.done?`✓ done ${fmtShort(a.completedDate)}`:overdue?'OVERDUE':dueToday?'TODAY':'NO DATE';
+          return`<div style="display:flex;align-items:center;justify-content:space-between;padding:0.3rem 0;border-bottom:1px solid var(--border);gap:0.5rem;${a.done?'opacity:0.6':''}">
+            <span style="font-size:12px;color:var(--text);${a.done?'text-decoration:line-through;':''}">${a.label} <span style="color:${col};font-size:10px;">${tag}</span></span>
+            ${!a.done?`<button class="btn-sm done-btn" onclick="markAdminDone(${a.id});renderCheckin();" style="font-size:9px;padding:2px 8px;">DONE</button>`:''}
+          </div>`;
+        }).join('');
+        return`<div style="border-bottom:1px solid var(--border);padding:0.4rem 0;" data-metric-key="admin-due">
+          <div style="font-size:11px;letter-spacing:0.1em;color:var(--text-dimmer);text-transform:uppercase;padding:0.25rem 0 0.4rem;">Admin Items Due</div>
+          ${items}
+        </div>`;
+      } else if(m.type==='static'){
+        return null;
+      }
+
+      const displayFreq=m._freqOverride||m.freq;
+      delete m._freqOverride;
+
+      return `<div style="border-bottom:1px solid var(--border);padding:0.3rem 0;" data-metric-key="${m.key}">
+        <div class="metric-row" style="border:none;padding:0.35rem 0;">
+          <div class="metric-label">${m.label} <span class="metric-freq">${displayFreq}</span></div>
+          <div style="display:flex;align-items:center;gap:0.4rem;flex-shrink:0;">
+            ${control}
+            <button class="notes-btn ${hasNotes?'has-notes':''}" id="notes-btn-${m.key}" onclick="toggleNotes('${m.key}',event)" title="Method/notes">${isOpen?'✕':'ℹ'}</button>
+          </div>
+        </div>
+        ${notesPanel}
+      </div>`;
+    }).filter(Boolean).join('');
+  });
+  renderWeeklyDots();
+  updateCheckinHeader();
+  const noteEl=document.getElementById('day-note');
+  if(noteEl) noteEl.value=editingBuffer.note||'';
+  updatePhoneScore();
+}
+
+// ── DAY NAVIGATION ───────────────────────────────────────
+function navigateDay(delta){
+  const d=new Date(editingDate+'T00:00:00');
+  d.setDate(d.getDate()+delta);
+  const newDate=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  if(newDate>todayKey()){ toast('Already on today'); return; }
+  const noteEl=document.getElementById('day-note');
+  if(noteEl) editingBuffer.note=noteEl.value;
+  _commitBuffer();
+  loadEditingBuffer(newDate);
+  renderCheckin();
+  renderPillarScores();
+  renderStatusBar();
+}
+
+function _commitBuffer(){
+  if(!editingDate) return;
+  editingBuffer.date=editingDate;
+  editingBuffer.toggles=TOGGLES.reduce((a,k)=>({...a,[k]:!!editingBuffer[k]}),{});
+  editingBuffer.scores={};
+  getPillars().forEach(({key:p})=>{ editingBuffer.scores[p]=calcScore(p); });
+  editingBuffer.weekDots={...state.weeklyDots[weekKey()]};
+  if(editingDate===todayKey()){
+    Object.assign(state.today, editingBuffer);
+  }
+  const idx=state.history.findIndex(h=>h.date===editingDate);
+  if(idx>=0) state.history[idx]={...state.history[idx],...editingBuffer};
+  else{ state.history.unshift({...editingBuffer}); state.history.sort((a,b)=>b.date.localeCompare(a.date)); }
+  save();
+}
+
+function updateCheckinHeader(){
+  const tk=todayKey();
+  const isToday=editingDate===tk;
+  const label=document.getElementById('checkin-date-label');
+  const sub=document.getElementById('checkin-date-sub');
+  const fwd=document.getElementById('btn-day-forward');
+  const scoreEl=document.getElementById('checkin-day-score');
+  if(label) label.textContent=fmtDate(editingDate).toUpperCase();
+  if(scoreEl){
+    const score=calcDayScore(editingBuffer);
+    const col=score>=75?'var(--health)':score>=50?'#e0a840':'var(--danger)';
+    scoreEl.textContent=score+'%';
+    scoreEl.style.color=col;
+  }
+  if(sub){
+    if(isToday){ sub.textContent='TODAY'; sub.style.color='var(--health)'; }
+    else{ const dAgo=daysSince(editingDate); sub.textContent=`${dAgo} day${dAgo!==1?'s':''} ago`; sub.style.color='var(--accent)'; }
+  }
+  if(fwd){ fwd.disabled=editingDate===tk; fwd.style.opacity=editingDate===tk?'0.3':'1'; }
+}
+
+
+const TOGGLES=['kungfu','qigong','gratitude','affirmations','teeth','neck','kegels','eatclean','alcohol','porn','supps','outside','strength','mobility','cold'];
+function renderToggles(){
+  const entry=getEditingEntry();
+  TOGGLES.forEach(k=>{const el=document.getElementById('t-'+k);if(el)el.classList.toggle('on',!!entry[k]);});
+  ['phone','job','mandarin','research','projects'].forEach(k=>{const el=document.getElementById('n-'+k);if(el&&entry[k]!==undefined)el.value=entry[k];});
+}
+function toggleMetric(key){
+  editingBuffer[key]=!editingBuffer[key];
+  const el=document.getElementById('t-'+key);
+  if(el) el.classList.toggle('on',editingBuffer[key]);
+  if(editingDate===todayKey()) state.today[key]=editingBuffer[key];
+  _commitBuffer();
+  renderPillarScores(); renderStatusBar();
+}
+function saveNumeric(key){
+  const el=document.getElementById('n-'+key);
+  if(!el) return;
+  const val=parseFloat(el.value)||0;
+  editingBuffer[key]=val;
+  if(editingDate===todayKey()) state.today[key]=val;
+  _commitBuffer();
+  renderPillarScores(); renderStatusBar();
+}
+
+// ── WEEKLY DOTS ─────────────────────────────────────────
+const WD_CFG={
+  social:{target:()=>1,p:'inter'},
+  challenge:{target:()=>1,p:'inter'},
+  tidy:{target:()=>1,p:'admin'},
+  finance:{target:()=>1,p:'admin'},
+};
+function renderWeeklyDots(){
+  const wd=state.weeklyDots[weekKey()]||{};
+  Object.entries(WD_CFG).forEach(([key,cfg])=>{
+    const cont=document.getElementById('dots-'+key),cnt=document.getElementById('dc-'+key);
+    if(!cont)return;
+    const t=cfg.target(),cur=wd[key]||0,unit=cfg.unit||'';
+    cont.innerHTML='';
+    for(let i=0;i<t;i++){const d=document.createElement('button');d.className='dot'+(i<cur?` filled-${cfg.p}`:'');d.onclick=()=>toggleDot(key,i,t);cont.appendChild(d);}
+    if(cnt)cnt.textContent=`${cur}/${t}${unit}`;
+  });
+  renderPillarScores();
+}
+function toggleDot(key,idx,t){const wk=weekKey();if(!state.weeklyDots[wk])state.weeklyDots[wk]={};const cur=state.weeklyDots[wk][key]||0;state.weeklyDots[wk][key]=idx<cur?idx:Math.min(idx+1,t);save();renderWeeklyDots();renderStatusBar();}
+
+// ── WEEKLY COMPUTED TOTALS (from history) ────────────────
+function weeklyToggleCount(key){
+  const wdates=getWeekDates();
+  const entries=state.history.filter(h=>wdates.includes(h.date));
+  const editingInHistory=entries.some(e=>e.date===editingDate);
+  // Include editing entry if it's in this week and not yet saved to history
+  const editingEntry=getEditingEntry();
+  const editingInWeek=wdates.includes(editingDate);
+  const editingVal=(!editingInHistory&&editingInWeek&&editingEntry[key])?1:0;
+  return entries.filter(e=>e.toggles?.[key]).length + editingVal;
+}
+function weeklyNumericSum(key){
+  const wdates=getWeekDates();
+  const entries=state.history.filter(h=>wdates.includes(h.date));
+  const editingInHistory=entries.some(e=>e.date===editingDate);
+  const editingEntry=getEditingEntry();
+  const editingInWeek=wdates.includes(editingDate);
+  const editingVal=(!editingInHistory&&editingInWeek)?(editingEntry[key]||0):0;
+  return entries.reduce((a,e)=>a+(e[key]||0),0)+editingVal;
+}
+
+// ── PILLAR SCORES ────────────────────────────────────────
+const DEFAULT_TASK_POINTS={
+  // Health
+  phone:5, gratitude:2, affirmations:2, teeth:2, neck:2, kegels:1,
+  strength:2, mobility:2, cold:2, supps:1, outside:3, eatclean:2, alcohol:3, porn:3,
+  // Chang Hong
+  kungfu:1, qigong:1, mandarin:1,
+  // Social
+  social:1, challenge:1,
+  // Admin
+  tidy:1, finance:1,
+};
+
+function getTaskPoints(key){
+  const stored=state.settings.taskPoints?.[key];
+  if(stored!==undefined&&stored!==null) return stored;
+  return DEFAULT_TASK_POINTS[key]??1;
+}
+function setTaskPoints(key,val){
+  if(!state.settings.taskPoints) state.settings.taskPoints={};
+  state.settings.taskPoints[key]=Math.max(0.5,parseFloat(val)||1);
+  save(); renderPillarScores(); renderScheduleGrid(); renderCheckin(); renderStatusBar();
+}
+function getTimedTarget(key, dk){
+  const timedTarget=(getTaskConfig(key).timedHours||{})[dk];
+  if(timedTarget!==undefined) return timedTarget;
+  // Legacy fallback for existing workHours data not yet migrated
+  const legacyTarget=state.settings.workHours?.[key]?.[dk];
+  if(legacyTarget!==undefined) return legacyTarget;
+  return 0;
+}
+
+function getTimedUnit(key){
+  return getTaskConfig(key).timedUnit||'hrs';
+}
+
+function calcLimitScore(hrs, pts, grace, max){
+  // Full points from 0 to grace. Lose 1pt per hour beyond grace. Zero at grace+pts hours.
+  if(hrs<=grace) return pts;
+  return Math.max(0, pts-(hrs-grace));
+}
+
+// pts is always per HOUR. unit toggle affects input scale only.
+// If unit='min': logged and target are in minutes, so divide by 60 to get hours.
+function calcTimedScore(key, logged, target){
+  if(target<=0) return {score:0, max:0};
+  const pts=getTaskPoints(key);
+  const unit=getTimedUnit(key);
+  const ptsPerUnit = unit==='min' ? pts/60 : pts;
+  const s = ptsPerUnit * Math.min(parseFloat(logged)||0, target);
+  const m = ptsPerUnit * target;
+  return {score: s, max: m};
+}
+
+function calcScore(p){
+  const s=state.settings;
+  const entry=getEditingEntry();
+  const eDK=editingDayKey(); // day-of-week for the date being edited
+  if(p==='ch'){
+    let score=0, max=0;
+    const metrics=getMetricDefs('ch');
+    metrics.forEach(m=>{
+      if(['contacts-due','birthdays-due','admin-due'].includes(m.type)) return;
+      const sched=getSchedule(m.key);
+      const scheduledToday=!sched.length||sched.includes(eDK);
+      if(!scheduledToday) return;
+      const pts=getTaskPoints(m.key);
+      if(m.type==='number'||m.type==='timed'){
+        const target=getTimedTarget(m.key,eDK)||(m.key==='mandarin'?15:0);
+        if(target>0){
+          const t=calcTimedScore(m.key, entry[m.key], target);
+          score+=t.score; max+=t.max;
+        } else if(parseFloat(entry[m.key])>0){
+          score+=getTaskPoints(m.key); max+=getTaskPoints(m.key);
+        }
+        return;
+      } else if(m.type==='toggle'||m.type==='single'||m.type==='fullday'){
+        if(entry[m.key]) score+=pts;
+      } else if(m.type==='limit'||m.type==='phone'){
+        const cfg=(state.settings.taskConfig||{})[m.key]||{};
+        const mmax=cfg.maxAllowed??5;
+        const grace=(cfg.graceGrid||{})[eDK]??0;
+        score+=calcLimitScore(parseFloat(entry[m.key])||0, pts, grace, mmax);
+      } else {
+        if(entry[m.key]) score+=pts;
+      }
+      max+=pts;
+    });
+    return[isNaN(score)?0:score, max===0?1:max];
+  }
+  if(p==='health'){
+    let score=0, max=0;
+    const metrics=getMetricDefs('health');
+    metrics.forEach(m=>{
+      if(['contacts-due','birthdays-due','admin-due'].includes(m.type)) return;
+      const sched=getSchedule(m.key);
+      const scheduledToday=!sched.length||sched.includes(eDK);
+      if(!scheduledToday) return;
+      const pts=getTaskPoints(m.key);
+      if(m.type==='limit'||m.type==='phone'){
+        const cfg=(state.settings.taskConfig||{})[m.key]||{};
+        const mmax=cfg.maxAllowed??(m.key==='phone'?5:5);
+        const grace=(cfg.graceGrid||{})[eDK]??0;
+        score+=calcLimitScore(parseFloat(entry[m.key])||0, pts, grace, mmax);
+        max+=pts;
+      } else if(m.type==='toggle'||m.type==='single'||m.type==='fullday'){
+        if(entry[m.key]) score+=pts;
+        max+=pts;
+      } else if(m.type==='number'||m.type==='timed'){
+        const target=getTimedTarget(m.key,eDK);
+        if(target>0){
+          const t=calcTimedScore(m.key, entry[m.key], target);
+          score+=t.score; max+=t.max;
+        } else if(parseFloat(entry[m.key])>0){
+          score+=pts; max+=pts;
+        }
+      } else {
+        if(entry[m.key]) score+=pts;
+        max+=pts;
+      }
+    });
+    return[isNaN(score)?0:score, max===0?1:max];
+  }
+  const wd=state.weeklyDots[weekKey()]||{};
+  if(p==='inter'){
+    const activeBirthdays=(state.birthdays||[]).filter(b=>['today','yesterday','twodaysago'].includes(birthdayStatus(b)));
+    const birthdaysDue=activeBirthdays.length;
+    const birthdaysWished=activeBirthdays.filter(b=>hasWishedThisYear(b)).length;
+    const dueContacts=state.contacts.filter(c=>{ const st=contactStatus(c); return st==='due'||st==='urgent'||st==='overdue'; });
+    const contactsDone=dueContacts.filter(c=>{ const wdates=getWeekDates(); return c.contactLog&&c.contactLog.some(d=>wdates.includes(d)); }).length;
+    const contactsDue=dueContacts.length;
+    const dotMetrics=getMetricDefs('inter').filter(m=>m.type==='dot');
+    const dotTasksToday=dotMetrics.filter(m=>{ const s=getSchedule(m.key); return !s.length||s.includes(eDK); });
+    if(!dotTasksToday.length&&birthdaysDue===0&&contactsDue===0) return[1,1];
+    let score=0, max=0;
+    dotTasksToday.forEach(m=>{
+      const pts=getTaskPoints(m.key);
+      score+=Math.min((wd[m.key]||0),1)*pts; max+=pts;
+    });
+    if(birthdaysDue>0){ score+=birthdaysWished/birthdaysDue; max+=1; }
+    if(contactsDue>0){ score+=contactsDone/contactsDue; max+=1; }
+    return[isNaN(score)?0:score, max===0?1:max];
+  }
+  // Generic fallback — data-driven for any pillar (admin, custom pillars, work)
+  {
+    let score=0, max=0;
+    const wd_=state.weeklyDots[weekKey()]||{};
+    const metrics=getMetricDefs(p);
+    metrics.forEach(m=>{
+      if(['contacts-due','birthdays-due','admin-due'].includes(m.type)) return;
+      const sched=getSchedule(m.key);
+      const scheduledToday=!sched.length||sched.includes(eDK);
+      if(!scheduledToday) return;
+      const pts=getTaskPoints(m.key);
+      if(m.type==='dot'){
+        score+=Math.min((wd_[m.key]||0),1)*pts;
+        max+=pts;
+      } else if(m.type==='toggle'||m.type==='single'||m.type==='fullday'){
+        if(entry[m.key]) score+=pts;
+        max+=pts;
+      } else if(m.type==='number'||m.type==='timed'){
+        const target=getTimedTarget(m.key,eDK);
+        if(target>0){
+          const t=calcTimedScore(m.key, entry[m.key], target);
+          score+=t.score; max+=t.max;
+        } else if(parseFloat(entry[m.key])>0){
+          score+=pts; max+=pts;
+        }
+        // target=0, nothing logged = rest day, contributes nothing
+      } else if(m.type==='limit'||m.type==='phone'){
+        const cfg=(state.settings.taskConfig||{})[m.key]||{};
+        const mmax=cfg.maxAllowed??5;
+        const grace=(cfg.graceGrid||{})[eDK]??0;
+        score+=calcLimitScore(parseFloat(entry[m.key])||0, pts, grace, mmax);
+        max+=pts;
+      } else {
+        if(entry[m.key]) score+=pts;
+        max+=pts;
+      }
+    });
+    return[isNaN(score)?0:score, max===0?1:max];
+  }
+}
+
+// Phone score: 8 - hours, min 0. Tracked separately, shown in weekly.
+function phoneWeekScore(){
+  const wdates=getWeekDates();
+  const entries=state.history.filter(h=>wdates.includes(h.date));
+  const editingEntry=getEditingEntry();
+  const editingInHistory=entries.some(e=>e.date===editingDate);
+  const editingInWeek=wdates.includes(editingDate);
+  const allEntries=[...entries,...(!editingInHistory&&editingInWeek?[{phone:editingEntry.phone||0,date:editingDate}]:[])];
+  const phoneCfg=(state.settings.taskConfig||{}).phone||{};
+  const phoneMax=phoneCfg.maxAllowed??5;
+  const phonePts=getTaskPoints('phone');
+  return allEntries.reduce((a,e)=>{
+    const dk=editingDayKeyFor(e.date);
+    const grace=(phoneCfg.graceGrid||{})[dk]??0;
+    return a+calcLimitScore(e.phone||0, phonePts, grace, phoneMax);
+  },0);
+}
+
+function getWeights(){
+  const w={};
+  getPillars().forEach(p=>{ w[p.key]=p.weight; });
+  return w;
+}
+
+function getPillars(){
+  if(!state.settings.pillars||!state.settings.pillars.length){
+    const w=state.settings.weights||{health:35,work:30,ch:20,inter:15};
+    state.settings.pillars=[
+      {key:'health',name:'Health',  weight:w.health||35,color:'#7fb3a0',scoringType:'toggle-points'},
+      {key:'work',  name:'Vocation',weight:w.work||30,  color:'#7a9bbf',scoringType:'hours'},
+      {key:'inter', name:'Social',  weight:w.inter||15, color:'#b88fb8',scoringType:'social'},
+      {key:'ch',    name:'Chang Hong',weight:w.ch||20,  color:'#c8a96e',scoringType:'mixed'},
+    ];
+    save();
+  }
+  // Deduplicate by key — keep first occurrence
+  const seen=new Set();
+  state.settings.pillars=state.settings.pillars.filter(p=>{
+    if(seen.has(p.key)) return false;
+    seen.add(p.key); return true;
+  });
+  // Ensure color and scoringType always present
+  const defaults={health:{color:'#7fb3a0',scoringType:'toggle-points'},work:{color:'#7a9bbf',scoringType:'hours'},inter:{color:'#b88fb8',scoringType:'social'},ch:{color:'#c8a96e',scoringType:'mixed'}};
+  state.settings.pillars.forEach(p=>{
+    if(!p.color) p.color=defaults[p.key]?.color||'#888';
+    if(!p.scoringType) p.scoringType=defaults[p.key]?.scoringType||'toggle-points';
+  });
+  return state.settings.pillars;
+}
+
+function getPillarColor(key){
+  const p=getPillars().find(p=>p.key===key);
+  return p?p.color:(key==='admin'?'#888':'#888');
+}
+
+function injectPillarStyles(){
+  let el=document.getElementById('pillar-dynamic-styles');
+  if(!el){ el=document.createElement('style'); el.id='pillar-dynamic-styles'; document.head.appendChild(el); }
+  const all=[...getPillars(),{key:'admin',color:'#888'}];
+  el.textContent=all.map(p=>`
+    .pillar-card[data-pillar="${p.key}"] { border-left-color: ${p.color}; }
+    .pillar-card[data-pillar="${p.key}"] .pillar-name { color: ${p.color}; }
+    .pillar-card[data-pillar="${p.key}"] .score-fill { background: ${p.color}; }
+  `).join('');
+}
+
+function renderCheckinPillars(){
+  const container=document.getElementById('checkin-pillars');
+  if(!container) return;
+  const pillars=getPillars();
+  // Admin always first, then scored pillars in config order
+  const allPillars=[{key:'admin',name:'Administration',isAdmin:true},...pillars];
+  container.innerHTML=allPillars.map(p=>{
+    const scoreHtml=p.isAdmin
+      ?`<span style="font-size:10px;color:var(--text-dimmer)">FOUNDATION</span>`
+      :`<div class="score-bar"><div class="score-fill" id="score-${p.key}" style="width:0%"></div></div><span id="pct-${p.key}" class="score-pct">0%</span>`;
+    return`<div class="pillar-card" data-pillar="${p.key}">
+      <div class="pillar-header" onclick="togglePillar(this)">
+        <div class="pillar-name">${p.name.toUpperCase()}</div>
+        <div class="pillar-score">${scoreHtml}<span class="collapse-arrow">▼</span></div>
+      </div>
+      <div class="pillar-body" id="body-${p.key}"></div>
+    </div>`;
+  }).join('');
+}
+
+function getPillarName(key){
+  const p=getPillars().find(p=>p.key===key);
+  return p?p.name:(key==='admin'?'Administration':key);
+}
+
+function syncWeightsFromPillars(){
+  // Keep legacy weights object in sync so calcScore etc still work
+  const w={};
+  getPillars().forEach(p=>{ w[p.key]=p.weight; });
+  state.settings.weights=w;
+}
+
+let pendingNewPillar=false;
+
+function renderPillarConfigTable(){
+  const el=document.getElementById('pillar-config-table');
+  if(!el) return;
+  const pillars=getPillars();
+  const total=pillars.reduce((a,p)=>a+p.weight,0);
+  const totalEl=document.getElementById('weight-total');
+  if(totalEl){ totalEl.textContent=total; totalEl.style.color=total===100?'var(--health)':'var(--danger)'; }
+
+  const rows=pillars.map((p,i)=>`
+    <div data-pillar-row="${p.key}" style="display:grid;grid-template-columns:1.5rem 1fr 5rem 2rem;gap:0.4rem;align-items:center;margin-bottom:0.4rem;">
+      <div style="font-size:10px;color:var(--text-dimmer);text-align:center;font-family:'IBM Plex Mono',monospace;">${i+1}</div>
+      <input class="form-input" value="${p.name}"
+        style="font-size:12px;padding:0.3rem 0.5rem;"
+        onchange="renamePillar('${p.key}',this.value)"
+        placeholder="Pillar name">
+      <input class="settings-num" type="number" min="0" max="100" value="${p.weight||''}"
+        style="width:100%;text-align:center;${!p.weight?'border-color:var(--danger);':''}"
+        placeholder="0"
+        onchange="setPillarWeight('${p.key}',this.value)">
+      ${['health','work','inter'].includes(p.key)?
+        `<span style="font-size:9px;color:var(--text-dimmer);" title="Core pillar">—</span>`:
+        `<button class="btn-sm" onclick="deletePillar('${p.key}')" style="color:var(--danger);border-color:var(--danger);padding:2px 6px;font-size:10px;">×</button>`
+      }
+    </div>`).join('');
+
+  const newRow=pendingNewPillar?`
+    <div style="display:grid;grid-template-columns:1.5rem 1fr 5rem 2rem;gap:0.4rem;align-items:center;margin-bottom:0.4rem;">
+      <div style="font-size:10px;color:var(--text-dimmer);text-align:center;font-family:'IBM Plex Mono',monospace;">${pillars.length+1}</div>
+      <input class="form-input" id="new-pillar-name" placeholder="Pillar name" type="text"
+        style="font-size:12px;padding:0.3rem 0.5rem;"
+        onkeydown="if(event.key==='Enter')confirmNewPillar();if(event.key==='Escape'){pendingNewPillar=false;renderPillarConfigTable();}">
+      <div style="font-size:10px;color:var(--text-dimmer);text-align:center;">—</div>
+      <button class="btn-sm done-btn" onclick="confirmNewPillar()" style="padding:2px 6px;font-size:10px;">✓</button>
+    </div>`:'';
+
+  el.innerHTML=`
+    <div style="display:grid;grid-template-columns:1.5rem 1fr 5rem 2rem;gap:0.4rem;align-items:center;margin-bottom:0.4rem;">
+      <div style="font-size:9px;color:var(--text-dimmer);text-align:center;">#</div>
+      <div style="font-size:9px;color:var(--text-dimmer);letter-spacing:0.1em;text-transform:uppercase;">Pillar Name</div>
+      <div style="font-size:9px;color:var(--text-dimmer);letter-spacing:0.1em;text-transform:uppercase;text-align:center;">Weight %</div>
+      <div></div>
+    </div>
+    ${rows}${newRow}`;
+
+  if(pendingNewPillar) setTimeout(()=>document.getElementById('new-pillar-name')?.focus(),50);
+}
+
+function openAddPillarDialog(){
+  // Validate all existing pillars have non-zero weights
+  const empty=getPillars().filter(p=>!p.weight||p.weight<=0);
+  if(empty.length){
+    toast(`Set weight for: ${empty.map(p=>p.name).join(', ')}`);
+    return;
+  }
+  pendingNewPillar=true;
+  renderPillarConfigTable();
+}
+
+function closeAddPillarDialog(){
+  pendingNewPillar=false;
+  renderPillarConfigTable();
+}
+
+function confirmNewPillar(){
+  const nameEl=document.getElementById('new-pillar-name');
+  const name=nameEl?.value.trim();
+  if(!name){ toast('Enter a pillar name'); nameEl?.focus(); return; }
+  const key=name.toLowerCase().replace(/[^a-z0-9]/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'')||('pillar_'+Date.now());
+  if(getPillars().find(p=>p.key===key)){ toast('A pillar with that name already exists'); return; }
+  const palette=['#e07b6b','#6bb5e0','#a8d5a2','#e0c46b','#c46be0','#6be0d4','#e09a6b'];
+  const usedColors=getPillars().map(p=>p.color);
+  const color=palette.find(c=>!usedColors.includes(c))||palette[getPillars().length%palette.length];
+  state.settings.pillars.push({key, name, weight:0, color, scoringType:'toggle-points'});
+  syncWeightsFromPillars();
+  pendingNewPillar=false;
+  save();
+  injectPillarStyles();
+  renderCheckinPillars();
+  renderCheckin();
+  renderPillarConfigTable();
+  renderPillarScores();
+  renderStatusBar();
+  applyPillarNames();
+  toast(`${name} added — set its weighting %`);
+}
+
+function addPillar(){ confirmNewPillar(); }
+
+function renamePillar(key, newName){
+  const p=getPillars().find(p=>p.key===key);
+  if(!p||!newName.trim()) return;
+  p.name=newName.trim();
+  save();
+  applyPillarNames();
+}
+
+function setPillarWeight(key, val){
+  const p=getPillars().find(p=>p.key===key);
+  if(!p) return;
+  p.weight=parseFloat(val)||0;
+  syncWeightsFromPillars();
+  save();
+  renderPillarConfigTable();
+  renderPillarScores();
+}
+
+function deletePillar(key){
+  const corePillars=['health','work','inter','admin'];
+  if(corePillars.includes(key)){ toast('Cannot delete core pillars'); return; }
+  // Inline confirm — replace the row with a confirmation prompt
+  const el=document.getElementById('pillar-config-table');
+  if(!el) return;
+  const p=getPillars().find(p=>p.key===key);
+  if(!p) return;
+  // Find and replace just that row with a confirm row
+  const rows=el.querySelectorAll('[data-pillar-row]');
+  rows.forEach(row=>{
+    if(row.dataset.pillarRow===key){
+      row.innerHTML=`<div style="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.2rem 0;">
+        <span style="font-size:11px;color:var(--danger);">Delete "${p.name}"?</span>
+        <div style="display:flex;gap:0.4rem;">
+          <button class="btn-sm" onclick="renderPillarConfigTable()">CANCEL</button>
+          <button class="btn-sm" onclick="confirmDeletePillar('${key}')" style="color:var(--danger);border-color:var(--danger);">DELETE</button>
+        </div>
+      </div>`;
+    }
+  });
+}
+
+function confirmDeletePillar(key){
+  state.settings.pillars=state.settings.pillars.filter(p=>p.key!==key);
+  syncWeightsFromPillars();
+  save(); injectPillarStyles(); renderCheckinPillars(); renderCheckin();
+  renderPillarConfigTable(); renderPillarScores(); renderStatusBar();
+}
+
+function applyPillarNames(){
+  injectPillarStyles();
+  getPillars().forEach(p=>{
+    const el=document.querySelector(`.pillar-card[data-pillar="${p.key}"] .pillar-name`);
+    if(el) el.textContent=p.name.toUpperCase();
+  });
+  renderScheduleGrid();
+  renderStatusBar();
+}
+
+function saveWeights(){
+  // Legacy — now handled by setPillarWeight
+  getPillars().forEach(p=>{
+    const el=document.getElementById('w-'+p.key);
+    if(el) p.weight=parseFloat(el.value)||0;
+  });
+  syncWeightsFromPillars();
+  save(); renderPillarConfigTable(); renderPillarScores();
+}
+
+function loadWeights(){
+  renderPillarConfigTable();
+}
+
+// Calculate a single day's score (0-100) using pillar weights
+// Pass a history entry or the current editingBuffer
+function calcDayScore(entry){
+  if(!entry) return 0;
+  const w=getWeights();
+  const pillars=getPillars();
+  const total=pillars.reduce((a,p)=>a+(w[p.key]||0),0);
+  if(total===0) return 0;
+  const isLive=entry===editingBuffer;
+  const getPct=key=>{
+    if(isLive){ const[d,m]=calcScore(key); return m>0?d/m*100:0; }
+    if(entry.scores?.[key]){ const[d,m]=entry.scores[key]; return m>0?d/m*100:0; }
+    return 0;
+  };
+  const score=pillars.reduce((a,p)=>a+getPct(p.key)*(w[p.key]||0),0)/total;
+  return Math.round(isNaN(score)?0:score);
+}
+
+function calcWeekScore(){
+  // Rolling 7-day average of daily scores — only count days that have data
+  const rolling7=[];
+  for(let i=6;i>=0;i--){
+    const d=new Date(); d.setDate(d.getDate()-i);
+    rolling7.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`);
+  }
+  let total=0, count=0;
+  rolling7.forEach(dk=>{
+    const entry=dk===todayKey()?editingBuffer:state.history.find(h=>h.date===dk);
+    if(!entry) return;
+    const hasData=entry.scores||Object.keys(entry).filter(k=>k!=='date').length>0;
+    if(!hasData) return;
+    total+=calcDayScore(entry);
+    count++;
+  });
+  return count>0?Math.round(total/count):0;
+}
+function renderPillarScores(){getPillars().forEach(({key:p})=>{const[d,m]=calcScore(p),pct=m>0?Math.round(d/m*100):0;const b=document.getElementById('score-'+p),l=document.getElementById('pct-'+p);if(b)b.style.width=pct+'%';if(l)l.textContent=pct+'%';});updateCheckinHeader();}
+function weeklyPillarAvg(pillar){
+  // Average of stored pillar scores across the rolling 7-day window
+  const rolling7=[];
+  for(let i=6;i>=0;i--){
+    const d=new Date(); d.setDate(d.getDate()-i);
+    rolling7.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`);
+  }
+  let total=0, count=0;
+  rolling7.forEach(dk=>{
+    const entry=dk===todayKey()?editingBuffer:state.history.find(h=>h.date===dk);
+    if(!entry) return;
+    const hasData=entry.scores||Object.keys(entry).length>2;
+    if(!hasData) return;
+    let pct=0;
+    if(entry.scores?.[pillar]){ const[d,m]=entry.scores[pillar]; pct=m>0?d/m*100:0; }
+    else if(dk===todayKey()){ const[d,m]=calcScore(pillar); pct=m>0?d/m*100:0; }
+    total+=pct; count++;
+  });
+  return count>0?Math.round(total/count):0;
+}
+function renderStatusBar(){
+  const bar=document.getElementById('status-bar');
+  const ws=calcWeekScore();
+  const wsCol=ws>=75?'var(--health)':ws>=50?'#e0a840':'var(--danger)';
+  const pips=getPillars().map(p=>{
+    const pct=weeklyPillarAvg(p.key);
+    return`<div class="status-pip"><div class="pip-dot ${pct>=50?'active':''}" style="background:${pct>=50?p.color:'var(--border)'}"></div>${p.name.toUpperCase()} <span style="color:${p.color};min-width:2.5ch;display:inline-block;">${pct}%</span></div>`;
+  }).join('');
+  bar.innerHTML=`
+    <div style="display:flex;flex-direction:column;align-items:center;flex-shrink:0;">
+      <span style="font-family:'Bebas Neue',sans-serif;font-size:1.2rem;color:${wsCol};letter-spacing:0.1em;line-height:1;">${ws}%</span>
+      <span style="color:var(--text-dimmer);font-size:8px;letter-spacing:0.12em;">ROLLING</span>
+    </div>
+    <div style="width:1px;height:100%;background:var(--border);align-self:stretch;"></div>
+    <div class="status-pips-grid">${pips}</div>`;
+}
+
+// ── NOTE ─────────────────────────────────────────────────
+function saveNote(){ editingBuffer.note=document.getElementById('day-note').value; _commitBuffer(); }
+
+// ── PHONE SCORE DISPLAY ──────────────────────────────────
+function updatePhoneScore(){
+  const hrs=parseFloat(document.getElementById('n-phone')?.value)||0;
+  const phoneCfg=(state.settings.taskConfig||{}).phone||{};
+  const phoneMax=phoneCfg.maxAllowed??5;
+  const phoneGrace=(phoneCfg.graceGrid||{})[todayDayKey()]??0;
+  const phonePts=getTaskPoints('phone');
+  const pts=calcLimitScore(hrs, phonePts, phoneGrace, phoneMax);
+  const el=document.getElementById('phone-score-display');
+  if(el){
+    el.textContent=`${Number.isInteger(pts)?pts:pts.toFixed(1)}pts`;
+    el.style.color=pts>=phonePts?'var(--health)':pts>0?'#e0a840':'var(--danger)';
+  }
+}
+
+// ── SAVE DAY ─────────────────────────────────────────────
+function saveDay(){
+  const noteEl=document.getElementById('day-note');
+  if(noteEl) editingBuffer.note=noteEl.value;
+  _commitBuffer();
+  toast(editingDate===todayKey()?'Today saved ✓':`${fmtShort(editingDate)} saved ✓`);
+}
+
+// ── PILLAR COLLAPSE ──────────────────────────────────────
+function togglePillar(hdr){const b=hdr.nextElementSibling;const o=b.classList.toggle('open');hdr.dataset.open=o;}
+
+// ── CONTACTS ────────────────────────────────────────────
+function addContact(){
+  const n=document.getElementById('c-name').value.trim(),iv=parseInt(document.getElementById('c-interval').value)||14;
+  if(!n)return;
+  state.contacts.push({id:Date.now(),name:n,interval:iv,lastContact:null,contactLog:[]});
+  document.getElementById('c-name').value='';
+  save();renderContacts();toast(`${n} added`);
+}
+
+function markContacted(id){
+  const c=state.contacts.find(c=>c.id===id);
+  if(!c)return;
+  const today=todayKey();
+  c.lastContact=today;
+  if(!c.contactLog)c.contactLog=[];
+  if(!c.contactLog.includes(today))c.contactLog.push(today);
+  if(!state.today.contactsMade)state.today.contactsMade=[];
+  if(!state.today.contactsMade.includes(id))state.today.contactsMade.push(id);
+  save();renderContacts();renderPillarScores();renderStatusBar();toast(`${c.name} contacted ✓`);
+}
+
+function removeContact(id){state.contacts=state.contacts.filter(c=>c.id!==id);save();renderContacts();}
+function updateInterval(id,v){const c=state.contacts.find(c=>c.id===id);if(c){c.interval=Math.max(1,parseInt(v)||7);save();renderContacts();}}
+
+// days since last contact (or Infinity if never)
+function daysSinceContact(c){
+  if(!c.lastContact)return Infinity;
+  return daysSince(c.lastContact);
+}
+
+// Status: 'ok' | 'due' | 'urgent' | 'overdue'
+// ok      = not yet due (days elapsed < interval)
+// due     = elapsed >= interval, grace remaining > 3 days
+// urgent  = elapsed >= interval, grace remaining <= 3 days
+// overdue = elapsed >= interval + 4 (grace expired)
+const GRACE=4;
+function contactStatus(c){
+  const elapsed=daysSinceContact(c);
+  if(elapsed===Infinity) return 'overdue'; // never contacted
+  if(elapsed<c.interval) return 'ok';
+  const graceLeft=(c.interval+GRACE)-elapsed;
+  if(graceLeft<0) return 'overdue';
+  if(graceLeft<=3) return 'urgent';
+  return 'due';
+}
+
+function weeklyContactsMade(){
+  const wdates=getWeekDates();
+  const made=new Set();
+  state.contacts.forEach(c=>{
+    if(!c.contactLog)return;
+    c.contactLog.forEach(d=>{if(wdates.includes(d))made.add(c.id);});
+  });
+  return made.size;
+}
+
+// How many contacts are due or urgent or overdue right now
+function contactsDueCount(){
+  return state.contacts.filter(c=>contactStatus(c)!=='ok').length;
+}
+
+function renderContacts(){
+  const wdates=getWeekDates();
+  const wkMade=weeklyContactsMade();
+  const dueCount=contactsDueCount();
+
+  const statusMeta={
+    ok:      {cls:'',        dot:'#2a2a2a', label:''},
+    due:     {cls:'due',     dot:'var(--inter)', label:'DUE'},
+    urgent:  {cls:'overdue', dot:'var(--danger)', label:'URGENT'},
+    overdue: {cls:'overdue', dot:'var(--danger)', label:'OVERDUE'},
+  };
+
+  const rc=c=>{
+    const st=contactStatus(c);
+    const sm=statusMeta[st];
+    const elapsed=daysSinceContact(c);
+    const last=c.lastContact?`${fmtShort(c.lastContact)} (${elapsed===Infinity?'never':elapsed+'d ago'})`:'Never contacted';
+    let statusLine='';
+    if(st==='ok'){
+      const daysUntilDue=c.interval-elapsed;
+      statusLine=`Due in ${daysUntilDue}d`;
+    } else if(st==='due'){
+      const graceLeft=(c.interval+GRACE)-elapsed;
+      statusLine=`<span style="color:var(--inter)">Due now · ${graceLeft}d grace remaining</span>`;
+    } else if(st==='urgent'){
+      const graceLeft=(c.interval+GRACE)-elapsed;
+      statusLine=`<span style="color:var(--danger)">⚠ Urgent · ${graceLeft}d left</span>`;
+    } else {
+      statusLine=`<span style="color:var(--danger)">⚠ Overdue · ${elapsed-c.interval}d past due</span>`;
+    }
+    const thisWeek=c.contactLog&&c.contactLog.some(d=>wdates.includes(d));
+    return`<div class="contact-row ${sm.cls}" style="margin-bottom:0.5rem;">
+      <div style="display:flex;align-items:center;gap:0.6rem;flex:1;min-width:0;">
+        <div style="width:8px;height:8px;border-radius:50%;background:${sm.dot};flex-shrink:0;"></div>
+        <div style="min-width:0;">
+          <div class="contact-name" style="display:flex;align-items:center;gap:0.5rem;">
+            ${c.name}
+            ${thisWeek?'<span style="font-size:9px;color:var(--health);letter-spacing:0.1em;">✓ THIS WEEK</span>':''}
+            ${sm.label?`<span style="font-size:9px;letter-spacing:0.1em;color:${sm.dot}">${sm.label}</span>`:''}
+          </div>
+          <div class="contact-meta">${last} · ${statusLine}</div>
+        </div>
+      </div>
+      <div class="contact-actions">
+        <span style="font-size:10px;color:var(--text-dimmer)">every</span>
+        <input class="contact-interval" type="number" min="1" max="365" value="${c.interval}"
+          onchange="updateInterval(${c.id},this.value)" title="Contact interval in days">
+        <span style="font-size:10px;color:var(--text-dimmer)">d</span>
+        <button class="btn-sm done-btn" onclick="markContacted(${c.id})">✓</button>
+        <button class="btn-sm" onclick="removeContact(${c.id})" style="color:var(--danger);border-color:var(--danger)">×</button>
+      </div>
+    </div>`;
+  };
+
+  // Sort: overdue/urgent first, then due, then ok
+  const sorted=[...state.contacts].sort((a,b)=>{
+    const order={overdue:0,urgent:1,due:2,ok:3};
+    return order[contactStatus(a)]-order[contactStatus(b)];
+  });
+
+  const progressEl=document.getElementById('contacts-progress');
+  if(progressEl){
+    const dueColor=dueCount===0?'var(--health)':dueCount<=2?'#e0a840':'var(--danger)';
+    progressEl.innerHTML=`<div style="background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--inter);padding:0.9rem 1rem;margin-bottom:1rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem;">
+      <div style="display:flex;gap:1.5rem;">
+        <div><div style="font-size:10px;letter-spacing:0.15em;color:var(--text-dimmer);text-transform:uppercase;margin-bottom:2px;">Due now</div>
+          <div style="font-family:'Bebas Neue',sans-serif;font-size:1.6rem;color:${dueColor};line-height:1;">${dueCount}</div></div>
+        <div><div style="font-size:10px;letter-spacing:0.15em;color:var(--text-dimmer);text-transform:uppercase;margin-bottom:2px;">Reached this week</div>
+          <div style="font-family:'Bebas Neue',sans-serif;font-size:1.6rem;color:var(--health);line-height:1;">${wkMade}</div></div>
+        <div><div style="font-size:10px;letter-spacing:0.15em;color:var(--text-dimmer);text-transform:uppercase;margin-bottom:2px;">Total contacts</div>
+          <div style="font-family:'Bebas Neue',sans-serif;font-size:1.6rem;color:var(--text-dim);line-height:1;">${state.contacts.length}</div></div>
+      </div>
+    </div>`;
+  }
+
+  const dueEl=document.getElementById('contacts-due');
+  const allEl=document.getElementById('contacts-all');
+  const needAction=sorted.filter(c=>contactStatus(c)!=='ok');
+  dueEl.innerHTML=needAction.length?needAction.map(rc).join(''):'<div style="color:var(--health);font-size:12px;padding:0.75rem 0;">All contacts up to date.</div>';
+  allEl.innerHTML=sorted.length?sorted.map(rc).join(''):'<div style="color:var(--text-dimmer);font-size:12px;padding:0.75rem 0;">No contacts yet.</div>';
+}
+
+// ── CHALLENGES ───────────────────────────────────────────
+function allChallenges(){return[...DEFAULT_CHALLENGES,...state.customChallenges];}
+function rollChallenge(){
+  const pool=allChallenges().filter(c=>c.id!==state.challenges.activeId&&(challengeFilter==='all'||c.level===challengeFilter||(challengeFilter==='custom'&&c.custom)));
+  if(!pool.length){toast('No challenges available');return;}
+  const pick=pool[Math.floor(Math.random()*pool.length)];
+  state.challenges.activeId=pick.id;state.challenges.activeWeek=weekKey();
+  save();renderChallenges();toast('Challenge rolled!');
+}
+function setActiveChallenge(id){state.challenges.activeId=id;state.challenges.activeWeek=weekKey();save();renderChallenges();}
+function completeChallengeActive(){
+  if(!state.challenges.activeId)return;
+  const notes=document.getElementById('active-ch-notes')?.value||'';
+  const ch=allChallenges().find(c=>c.id===state.challenges.activeId);
+  if(!ch)return;
+  state.challenges.completed.push({id:Date.now(),challengeId:ch.id,text:ch.text,level:ch.level,date:todayKey(),notes});
+  const wk=weekKey();if(!state.weeklyDots[wk])state.weeklyDots[wk]={};state.weeklyDots[wk].challenge=1;
+  state.challenges.activeId=null;
+  save();renderChallenges();renderWeeklyDots();renderPillarScores();toast('Challenge complete ✓');
+}
+function addCustomChallenge(){const t=document.getElementById('ch-text').value.trim(),l=document.getElementById('ch-level').value;if(!t)return;state.customChallenges.push({id:'cu_'+Date.now(),text:t,level:l,custom:true});document.getElementById('ch-text').value='';save();renderChallenges();toast('Custom challenge added');}
+function filterChallenges(f,btn){challengeFilter=f;document.querySelectorAll('#view-challenges .range-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');renderChallenges();}
+function renderChallenges(){
+  const activeEl=document.getElementById('active-challenge-display');
+  const active=state.challenges.activeId?allChallenges().find(c=>c.id===state.challenges.activeId):null;
+  activeEl.innerHTML=active?`<div class="challenge-card active-ch"><div style="flex:1"><div class="challenge-text">${active.text}</div><div class="challenge-level">${active.level}</div><textarea class="challenge-note-input" id="active-ch-notes" placeholder="Notes after completing..."></textarea></div><div class="challenge-actions"><button class="btn-sm done-btn" onclick="completeChallengeActive()">DONE ✓</button><button class="btn-sm" onclick="rollChallenge()" style="color:var(--accent);border-color:var(--accent)">SWAP</button></div></div>`
+  :`<div style="border:1px dashed var(--border);padding:1.5rem;text-align:center;color:var(--text-dimmer);font-size:12px;">No active challenge. Roll one or pick from the library below.</div>`;
+  const completed=new Set(state.challenges.completed.map(c=>c.challengeId));
+  const list=allChallenges().filter(c=>challengeFilter==='all'||c.level===challengeFilter||(challengeFilter==='custom'&&c.custom));
+  document.getElementById('challenge-library').innerHTML=list.length?list.map(c=>{const done=completed.has(c.id),isAct=state.challenges.activeId===c.id;return`<div class="challenge-card ${done?'done-ch':''} ${isAct?'active-ch':''}"><div style="flex:1"><div class="challenge-text">${c.text}</div><div class="challenge-level">${c.level}${c.custom?' · custom':''}</div></div><div class="challenge-actions">${isAct?'<span style="font-size:10px;color:var(--accent)">ACTIVE</span>':`<button class="btn-sm" onclick="setActiveChallenge('${c.id}')" style="color:var(--inter);border-color:var(--inter)">SET</button>`}${done?'<span style="font-size:10px;color:var(--health)">✓</span>':''}</div></div>`;}).join(''):'<div style="color:var(--text-dimmer);font-size:12px;padding:0.75rem 0;">No challenges in this category.</div>';
+  const hist=[...state.challenges.completed].reverse();
+  document.getElementById('challenge-history').innerHTML=hist.length?hist.map(e=>`<div class="ch-history-row"><span style="color:var(--health)">✓</span> <span style="color:var(--text)">${e.text}</span> <span style="color:var(--text-dimmer)">· ${fmtShort(e.date)} · ${e.level}</span>${e.notes?`<div style="color:var(--text-dimmer);font-style:italic;margin-top:2px">"${e.notes}"</div>`:''}</div>`).join(''):'<div style="color:var(--text-dimmer);font-size:12px;padding:0.75rem 0;">No completed challenges yet.</div>';
+}
+
+// ── ADMIN ────────────────────────────────────────────────
+function addAdminItem(){const l=document.getElementById('a-label').value.trim(),d=document.getElementById('a-due').value;if(!l)return;state.adminItems.push({id:Date.now(),label:l,due:d,done:false});document.getElementById('a-label').value='';document.getElementById('a-due').value='';save();renderAdminItems();toast('Item added');}
+function markAdminDone(id){
+  const a=state.adminItems.find(a=>a.id===id);
+  if(!a) return;
+  if(!a.done){
+    a.done=true;
+    a.completedDate=todayKey();
+  } else {
+    a.done=false;
+    delete a.completedDate;
+  }
+  save(); renderAdminItems();
+}
+function removeAdmin(id){state.adminItems=state.adminItems.filter(a=>a.id!==id);save();renderAdminItems();}
+function renderAdminItems(){
+  const ri=a=>{
+    let cls='';
+    if(a.due){const diff=Math.ceil((new Date(a.due)-new Date(todayKey()))/86400000);if(diff<0)cls='overdue';else if(diff<=7)cls='due-soon';}
+    const completedNote=a.done&&a.completedDate?`<span style="color:var(--health);font-size:10px;"> · completed ${fmtShort(a.completedDate)}</span>`:'';
+    return`<div class="admin-item ${cls}"><div><div class="admin-label" style="${a.done?'text-decoration:line-through;color:var(--text-dimmer)':''}">${a.label}${completedNote}</div><div class="admin-due">${a.due?`Due: ${fmtDate(a.due)}`:'No due date'}</div></div><div class="contact-actions"><button class="btn-sm done-btn" onclick="markAdminDone(${a.id})">✓</button><button class="btn-sm" onclick="removeAdmin(${a.id})" style="color:var(--danger);border-color:var(--danger)">×</button></div></div>`;
+  };
+  const act=state.adminItems.filter(a=>!a.done),done=state.adminItems.filter(a=>a.done);
+  document.getElementById('admin-items').innerHTML=(act.length?act.map(ri).join(''):'<div style="color:var(--text-dimmer);font-size:12px;padding:0.75rem 0;">No pending items.</div>')+(done.length?`<div class="section-label" style="margin-top:1.5rem">DONE</div>`+done.map(ri).join(''):'');
+}
+
+// ── WEEKLY SUMMARY ───────────────────────────────────────
+function renderWeekly(){
+  const s=state.settings,wdates=getWeekDates(),entries=state.history.filter(h=>wdates.includes(h.date));
+  const daysLogged=entries.length+(!entries.some(e=>e.date===todayKey())&&Object.keys(state.today).length>1?1:0);
+  const phoneScore=phoneWeekScore();
+  const wd=state.weeklyDots[weekKey()]||{};
+  const tc=k=>weeklyToggleCount(k);
+  const ns=k=>weeklyNumericSum(k);
+  const pill=(label,val,target,unit='')=>{const c=val>=target?'ok':val>=target*0.5?'warn':'miss';const disp=typeof val==='number'&&!Number.isInteger(val)?val.toFixed(1):val;return`<div class="week-metric-line"><span>${label}</span><span class="week-val ${c}">${disp}/${target}${unit}</span></div>`;};
+  const da=k=>`${entries.filter(e=>e.toggles?.[k]).length+((!entries.some(e=>e.date===todayKey())&&state.today[k])?1:0)}d`;
+  // 7-day rolling window ending today
+  const rolling7=[];
+  for(let i=6;i>=0;i--){
+    const d=new Date(); d.setDate(d.getDate()-i);
+    rolling7.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`);
+  }
+  const dayNames=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const getDN=iso=>{const d=new Date(iso+'T00:00:00');return dayNames[d.getDay()===0?6:d.getDay()-1];};
+  const getDD=iso=>new Date(iso+'T00:00:00').getDate();
+  const rolling7Html=rolling7.map(dk=>{
+    const isToday=dk===todayKey();
+    const entry=isToday?editingBuffer:state.history.find(h=>h.date===dk)||null;
+    const hasData=!!entry&&(entry.scores||Object.keys(entry).length>2);
+    const score=hasData?calcDayScore(entry):null;
+    const barH=score!==null?score:0;
+    const col=score===null?'var(--border)':score>=75?'var(--health)':score>=50?'#e0a840':score>=25?'var(--danger)':'var(--text-dimmer)';
+    return`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;">
+      <div style="font-size:9px;color:${isToday?'var(--accent)':'var(--text-dimmer)'};letter-spacing:0.05em;">${getDN(dk)}</div>
+      <div style="font-size:9px;color:${isToday?'var(--accent)':'var(--text-dimmer)'};">${getDD(dk)}</div>
+      <div style="width:100%;height:52px;background:var(--border);position:relative;">
+        <div style="position:absolute;bottom:0;left:0;right:0;height:${barH}%;background:${col};transition:height 0.3s;"></div>
+        ${isToday?`<div style="position:absolute;top:0;left:0;right:0;bottom:0;border:1px solid var(--accent);"></div>`:''}
+      </div>
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:0.95rem;color:${col};">${score!==null?score:'—'}</div>
+    </div>`;
+  }).join('');
+
+  // Count days with actual data in the rolling window
+  const daysWithData=rolling7.filter(dk=>{
+    const entry=dk===todayKey()?editingBuffer:state.history.find(h=>h.date===dk);
+    if(!entry) return false;
+    return entry.scores||Object.keys(entry).filter(k=>k!=='date').length>0;
+  }).length;
+
+  const weekScore=calcWeekScore();
+  const scoreColor=weekScore>=75?'var(--health)':weekScore>=50?'#e0a840':'var(--danger)';
+  const scoreLabel=daysWithData<7?`${daysWithData}-Day Rolling Score`:'7-Day Rolling Score';
+
+  document.getElementById('weekly-content').innerHTML=`
+  <div style="background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);padding:1.25rem;margin-bottom:1rem;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
+      <div>
+        <div style="font-size:10px;letter-spacing:0.2em;color:var(--text-dimmer);text-transform:uppercase;margin-bottom:0.2rem;">${scoreLabel}</div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:2.2rem;letter-spacing:0.1em;color:${scoreColor};line-height:1;">${weekScore}<span style="font-size:1rem;color:var(--text-dimmer)">/100</span></div>
+      </div>
+      <div style="display:flex;gap:1.5rem;flex-wrap:wrap;">
+        ${getPillars().map(p=>{
+          const pct=weeklyPillarAvg(p.key);
+          const w=getWeights();
+          return`<div style="text-align:center"><div style="font-size:9px;letter-spacing:0.1em;color:${p.color};text-transform:uppercase;">${p.name.toUpperCase()}<br><span style="color:var(--text-dimmer)">${w[p.key]||0}%</span></div><div style="font-family:'Bebas Neue',sans-serif;font-size:1.2rem;color:${p.color}">${pct}%</div></div>`;
+        }).join('')}
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;align-items:flex-end;">${rolling7Html}</div>
+    <div style="font-size:9px;color:var(--text-dimmer);margin-top:0.5rem;letter-spacing:0.08em;">${daysWithData} day${daysWithData!==1?'s':''} logged · avg of logged days · today updates live</div>
+  </div>
+  <div class="week-summary-grid">
+    <div class="week-card"><div class="week-card-title" style="color:var(--health)">${getPillarName('health').toUpperCase()}</div>
+      <div class="week-metric-line"><span>Gratefulness</span><span class="week-val">${da('gratitude')}</span></div>
+      <div class="week-metric-line"><span>Affirmations</span><span class="week-val">${da('affirmations')}</span></div>
+      <div class="week-metric-line"><span>Teeth ×2</span><span class="week-val">${da('teeth')}</span></div>
+      <div class="week-metric-line"><span>Neck mobility</span><span class="week-val">${da('neck')}</span></div>
+      ${pill('Eat clean',tc('eatclean'),s.eatclean,'d')}
+      ${pill('Alcohol-free',tc('alcohol'),s.alcohol,'d')}
+      ${pill('Conscious Digitisation',tc('porn'),s.porn,'d')}
+      ${pill('Supplements',tc('supps'),s.supps,'d')}
+      ${pill('Outside',tc('outside'),s.outside,'d')}
+      ${pill('Strength',tc('strength'),s.strength,'d')}
+      ${pill('Mobility',tc('mobility'),s.mobility,'d')}
+      ${pill('Cold dip',tc('cold'),s.cold,'d')}
+      ${pill('Kegels',tc('kegels'),7,'d')}
+      <div class="week-metric-line"><span>Phone avg/day</span><span class="week-val ${daysLogged&&ns('phone')/daysLogged<=4?'ok':daysLogged&&ns('phone')/daysLogged<=6?'warn':'miss'}">${daysLogged?(ns('phone')/daysLogged).toFixed(1):'—'}h</span></div>
+    </div>
+    <div class="week-card"><div class="week-card-title" style="color:var(--work)">${getPillarName('work').toUpperCase()}</div>
+      ${(()=>{const t=DAY_KEYS.reduce((a,dk)=>a+(getTimedTarget('job',dk)||0),0);return pill('Job',ns('job'),t,'h');})()}
+      ${(()=>{const t=DAY_KEYS.reduce((a,dk)=>a+(getTimedTarget('research',dk)||0),0);return t>0?pill('Research+News',ns('research'),t,'h'):'';})()}
+      ${(()=>{const t=DAY_KEYS.reduce((a,dk)=>a+(getTimedTarget('projects',dk)||0),0);return t>0?pill('Projects',ns('projects'),t,'h'):'';})()}
+    </div>
+    <div class="week-card"><div class="week-card-title" style="color:var(--inter)">${getPillarName('inter').toUpperCase()}</div>
+      ${pill('Social meetup',wd.social||0,1,'×')}
+      ${pill('Social challenge',wd.challenge||0,1,'×')}
+      ${pill('Contacts reached',weeklyContactsMade(),Math.max(1,contactsDueCount()),'×')}
+      <div class="week-metric-line"><span>Contacts due/urgent</span><span class="week-val ${contactsDueCount()>0?'warn':'ok'}">${contactsDueCount()}</span></div>
+      <div class="week-metric-line"><span>Challenges done</span><span class="week-val ok">${state.challenges.completed.filter(c=>wdates.includes(c.date)).length}</span></div>
+    </div>
+    <div class="week-card"><div class="week-card-title" style="color:var(--ch)">${getPillarName('ch').toUpperCase()}</div>
+      <div class="week-metric-line"><span>Mandarin</span><span class="week-val ${ns('mandarin')>=15*daysLogged?'ok':ns('mandarin')>=7*daysLogged?'warn':'miss'}">${ns('mandarin').toFixed(0)}min · ${daysLogged?Math.round(ns('mandarin')/daysLogged):0}avg</span></div>
+      <div class="week-metric-line"><span>Kung Fu</span><span class="week-val">${da('kungfu')}</span></div>
+      <div class="week-metric-line"><span>Qi Gong</span><span class="week-val">${da('qigong')}</span></div>
+    </div>
+    <div class="week-card"><div class="week-card-title" style="color:var(--admin)">ADMINISTRATION</div>
+      ${pill('Tidy',wd.tidy||0,1,'×')}
+      ${pill('Finance check',wd.finance||0,1,'×')}
+      <div class="week-metric-line"><span>Open items</span><span class="week-val ${state.adminItems.filter(a=>!a.done).length>0?'warn':'ok'}">${state.adminItems.filter(a=>!a.done).length}</span></div>
+    </div>
+  </div>
+  <div class="section-label">THIS WEEK'S ENTRIES</div>
+  ${entries.length?entries.map(e=>`<div class="history-entry"><div class="history-date">${fmtDate(e.date)}</div><div class="history-pillars"><span>CH:<span>${e.scores?.ch?Math.round(e.scores.ch[0]/e.scores.ch[1]*100):0}%</span></span><span>HEALTH:<span>${e.scores?.health?Math.round(e.scores.health[0]/e.scores.health[1]*100):0}%</span></span><span>WORK:<span>${e.scores?.work?Math.round(e.scores.work[0]/e.scores.work[1]*100):0}%</span></span></div>${e.note?`<div style="margin-top:0.5rem;font-size:11px;color:var(--text-dim);font-style:italic">"${e.note}"</div>`:''}</div>`).join(''):'<div style="color:var(--text-dimmer);font-size:12px;padding:0.75rem 0;">No entries this week yet.</div>'}`;
+}
+
+// ── HISTORY + GRAPHS ─────────────────────────────────────
+function setHistTab(tab,btn){histTab=tab;document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');document.getElementById('hist-graph-panel').style.display=tab==='graph'?'block':'none';document.getElementById('hist-log-panel').style.display=tab==='log'?'block':'none';if(tab==='graph')drawGraphs();if(tab==='log')renderHistLog();}
+function setGraphRange(r,btn){graphRange=r;document.querySelectorAll('.range-row .range-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');drawGraphs();}
+
+function drawGraphs(){
+  const cutoff=new Date();cutoff.setDate(cutoff.getDate()-graphRange);
+  const entries=[...state.history].reverse().filter(e=>graphRange===9999||new Date(e.date+'T00:00:00')>=cutoff);
+  const pct=(sc,k)=>sc?.[k]?Math.round(sc[k][0]/sc[k][1]*100):0;
+  const labels=entries.map(e=>fmtShort(e.date));
+  drawLine('graph-pillars',labels,[
+    {label:'CH',color:'#c8a96e',data:entries.map(e=>pct(e.scores,'ch'))},
+    {label:'HEALTH',color:'#7fb3a0',data:entries.map(e=>pct(e.scores,'health'))},
+    {label:'WORK',color:'#7a9bbf',data:entries.map(e=>pct(e.scores,'work'))},
+    {label:'INTER',color:'#b88fb8',data:entries.map(e=>pct(e.scores,'inter'))},
+  ],0,100,'%');
+  drawLine('graph-dayscore',labels,[{label:'Score',color:'#c8a96e',data:entries.map(e=>e.score||0)}],0,5,'');
+  // challenges by month
+  const mc={};state.challenges.completed.forEach(c=>{const m=c.date.substring(0,7);mc[m]=(mc[m]||0)+1;});
+  const ml=Object.keys(mc).sort();drawBar('graph-challenges',ml,ml.map(m=>mc[m]),'#b88fb8');
+}
+
+function drawLine(id,labels,series,minY,maxY,unit){
+  const cv=document.getElementById(id);if(!cv)return;
+  const dpr=window.devicePixelRatio||1,W=cv.offsetWidth||cv.parentElement?.offsetWidth||600,H=parseInt(cv.getAttribute('height'))||200;
+  cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';
+  const ctx=cv.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,W,H);
+  const pad={t:18,r:15,b:30,l:35},gW=W-pad.l-pad.r,gH=H-pad.t-pad.b;
+  const yVals=maxY<=5?[0,1,2,3,4,5]:[0,25,50,75,100];
+  ctx.strokeStyle='#1c1c1c';ctx.lineWidth=1;ctx.font=`9px IBM Plex Mono`;
+  yVals.forEach(v=>{const y=pad.t+gH-(v-minY)/(maxY-minY)*gH;ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(pad.l+gW,y);ctx.stroke();ctx.fillStyle='#444';ctx.textAlign='right';ctx.fillText(v+unit,pad.l-4,y+3);});
+  if(!labels.length)return;
+  const step=gW/(labels.length-1||1),skip=Math.ceil(labels.length/8);
+  ctx.fillStyle='#444';ctx.textAlign='center';
+  labels.forEach((l,i)=>{if(i%skip===0||i===labels.length-1)ctx.fillText(l,pad.l+i*step,H-5);});
+  series.forEach(s=>{
+    ctx.strokeStyle=s.color;ctx.lineWidth=1.5;ctx.lineJoin='round';ctx.beginPath();
+    s.data.forEach((v,i)=>{const x=pad.l+i*step,y=pad.t+gH-(v-minY)/(maxY-minY)*gH;i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});ctx.stroke();
+    if(labels.length<=60){ctx.fillStyle=s.color;s.data.forEach((v,i)=>{const x=pad.l+i*step,y=pad.t+gH-(v-minY)/(maxY-minY)*gH;ctx.beginPath();ctx.arc(x,y,2.5,0,Math.PI*2);ctx.fill();});}
+  });
+  let lx=pad.l;ctx.textAlign='left';series.forEach(s=>{ctx.fillStyle=s.color;ctx.fillRect(lx,4,8,5);ctx.fillStyle='#666';ctx.font='8px IBM Plex Mono';ctx.fillText(s.label,lx+11,10);lx+=ctx.measureText(s.label).width+22;});
+}
+
+function drawBar(id,labels,data,color){
+  const cv=document.getElementById(id);if(!cv)return;
+  const dpr=window.devicePixelRatio||1,W=cv.offsetWidth||cv.parentElement?.offsetWidth||600,H=parseInt(cv.getAttribute('height'))||100;
+  cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';
+  const ctx=cv.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,W,H);
+  if(!data.length)return;
+  const pad={t:10,r:15,b:25,l:25},gW=W-pad.l-pad.r,gH=H-pad.t-pad.b,maxV=Math.max(...data,1),bw=Math.max(4,gW/data.length*0.65),gap=gW/data.length;
+  data.forEach((v,i)=>{const x=pad.l+i*gap+(gap-bw)/2,bh=(v/maxV)*gH;ctx.fillStyle=color+'88';ctx.fillRect(x,pad.t+gH-bh,bw,bh);const sk=Math.ceil(labels.length/8);if(i%sk===0||i===labels.length-1){ctx.fillStyle='#444';ctx.font='9px IBM Plex Mono';ctx.textAlign='center';ctx.fillText(labels[i],x+bw/2,H-5);}});
+}
+
+function renderHistLog(){
+  const el=document.getElementById('history-log-content');
+  el.innerHTML=state.history.length?state.history.map(e=>`<div class="history-entry"><div class="history-date">${fmtDate(e.date)}</div><div class="history-pillars"><span>CH:<span>${e.scores?.ch?Math.round(e.scores.ch[0]/e.scores.ch[1]*100):0}%</span></span><span>HEALTH:<span>${e.scores?.health?Math.round(e.scores.health[0]/e.scores.health[1]*100):0}%</span></span><span>WORK:<span>${e.scores?.work?Math.round(e.scores.work[0]/e.scores.work[1]*100):0}%</span></span><span>SCORE:<span>${e.score||'—'}/5</span></span></div>${e.note?`<div style="margin-top:0.5rem;font-size:11px;color:var(--text-dim);font-style:italic">"${e.note}"</div>`:''}</div>`).join(''):'<div style="color:var(--text-dimmer);font-size:12px;padding:0.75rem 0;">No history yet.</div>';
+}
+
+// ── PHOTO ────────────────────────────────────────────────
+async function handlePhoto(ev){
+  const f=ev.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=async e=>{
+    const du=e.target.result,b64=du.split(',')[1],mt=f.type;
+    document.getElementById('photo-preview').src=du;document.getElementById('photo-preview').style.display='block';
+    document.getElementById('photo-result').textContent='Parsing notebook...';
+    try{
+      const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1000,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:mt,data:b64}},{type:'text',text:'Handwritten life dashboard notebook page. Extract structured info: habits done (yes/no), hours spent, notes, day score 1-5. Categories: Chang Hong (Mandarin/Kung Fu/Qi Gong), Health, Work (job hrs, research, projects), Social (social meetup, challenge), Admin, day score, notes. Return concise plain text with clear labels.'}]}]})});
+      const data=await res.json();const txt=data.content?.find(b=>b.type==='text')?.text||'Could not parse.';
+      document.getElementById('photo-result').textContent=txt;state.photoData=txt;document.getElementById('apply-photo-btn').style.display='block';
+    }catch(e){document.getElementById('photo-result').textContent='Error. Check connection.';}
+  };r.readAsDataURL(f);
+}
+function applyPhotoLog(){state.today.note=(state.today.note||'')+'\n[PHOTO LOG]\n'+(state.photoData||'');document.getElementById('day-note').value=state.today.note;save();toast('Applied');showView('checkin');}
+
+// ── EXPORT ───────────────────────────────────────────────
+async function exportData(){
+  const json=JSON.stringify(state,null,2);
+  const filename=`morpholve-${todayKey()}.json`;
+  // Try Capacitor Filesystem + Share (native Android)
+  try{
+    const {Filesystem,Share}=Capacitor.Plugins;
+    if(Filesystem&&Share){
+      await Filesystem.writeFile({path:filename,data:json,directory:'CACHE',encoding:'utf8'});
+      const {uri}=await Filesystem.getUri({path:filename,directory:'CACHE'});
+      await Share.share({title:'Morpholve Data',url:uri,dialogTitle:'Export data'});
+      return;
+    }
+  }catch(e){ console.warn('Capacitor export failed, trying blob',e); }
+  // Browser fallback
+  const b=new Blob([json],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(b);
+  a.download=filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+function importData(input){
+  const file=input.files[0];
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{
+      const imported=JSON.parse(e.target.result);
+      if(!imported.today&&!imported.history){toast('Invalid file');return;}
+      Storage.set(SK,JSON.stringify(imported)).then(()=>{
+        toast('Data imported — reloading...');
+        setTimeout(()=>location.reload(),1000);
+      });
+    }catch(err){toast('Could not read file');}
+  };
+  reader.readAsText(file);
+  input.value=''; // reset so same file can be re-imported
+}
+function clearData(){
+  const btn=document.querySelector('[onclick="clearData()"]');
+  if(btn&&!btn.dataset.confirming){
+    btn.dataset.confirming='1';
+    btn.textContent='CONFIRM CLEAR';
+    btn.style.background='var(--danger)';
+    btn.style.color='#fff';
+    setTimeout(()=>{btn.textContent='CLEAR';btn.style.background='';btn.style.color='var(--danger)';delete btn.dataset.confirming;},3000);
+    return;
+  }
+  Storage.remove(SK).then(()=>location.reload());
+}
+
+// ── CALENDAR ─────────────────────────────────────────────
+const PILLAR_COLORS={ch:'#c8a96e',health:'#7fb3a0',work:'#7a9bbf',inter:'#b88fb8',admin:'#888',free:'#444'};
+const PILLAR_NAMES={ch:()=>getPillarName('ch'),health:()=>getPillarName('health'),work:()=>getPillarName('work'),inter:()=>getPillarName('inter'),admin:'Admin',free:'Free'};
+
+// Generate 30-min slots between start and end hours
+function getCalHours(){
+  return {
+    start: parseInt(state.settings.calStartHour??6),
+    end:   parseInt(state.settings.calEndHour??22)
+  };
+}
+function saveCalendarHours(){
+  const s=document.getElementById('cal-start');
+  const e=document.getElementById('cal-end');
+  if(!s||!e) return;
+  const start=parseInt(s.value);
+  const end=parseInt(e.value);
+  if(end<=start){ toast('End must be after start'); return; }
+  state.settings.calStartHour=start;
+  state.settings.calEndHour=end;
+  save();
+  renderCalendar();
+}
+function genSlots(){
+  const {start,end}=getCalHours();
+  const slots=[];
+  for(let h=start;h<end;h++){
+    slots.push(`${String(h).padStart(2,'0')}:00`);
+    slots.push(`${String(h).padStart(2,'0')}:30`);
+  }
+  slots.push(`${String(end).padStart(2,'0')}:00`);
+  return slots;
+}
+function getAllSlots(){ return genSlots(); }
+
+// state.calSlots = { "08:00": [{label, pillar}, ...], ... }
+function ensureCalSlots(){
+  if(!state.calSlots) state.calSlots={};
+}
+
+const SUGGEST_DATA={
+  '08:00':[{label:'Gratefulness + affirmations',pillar:'health'}],
+  '08:30':[{label:'Qi Gong',pillar:'ch'}],
+  '09:00':[{label:'Neck mobility · Kegels · Brush teeth',pillar:'health'}],
+  '09:30':[{label:'Mandarin study (15min)',pillar:'ch'}],
+  '10:00':[{label:'Job applications / active work',pillar:'work'}],
+  '10:30':[{label:'Job applications / active work',pillar:'work'}],
+  '11:00':[{label:'Job applications / active work',pillar:'work'}],
+  '11:30':[{label:'Research + news',pillar:'work'}],
+  '12:00':[{label:'Lunch — eat clean',pillar:'health'}],
+  '12:30':[{label:'Be outside',pillar:'health'}],
+  '13:00':[{label:'Personal project',pillar:'work'}],
+  '13:30':[{label:'Personal project',pillar:'work'}],
+  '14:00':[{label:'Personal project',pillar:'work'}],
+  '14:30':[{label:'Deep work / study',pillar:'work'}],
+  '15:00':[{label:'Admin sweep',pillar:'admin'}],
+  '15:30':[{label:'Free time',pillar:'free'}],
+  '16:00':[{label:'Kung Fu practice',pillar:'ch'}],
+  '16:30':[{label:'Strength or mobility workout',pillar:'health'}],
+  '17:00':[{label:'Cold dip / shower',pillar:'health'}],
+  '17:30':[{label:'Dinner — eat clean',pillar:'health'}],
+  '18:00':[{label:'Free / supplements',pillar:'health'}],
+  '18:30':[{label:'Social / interpersonal',pillar:'inter'}],
+  '19:00':[{label:'Social / interpersonal',pillar:'inter'}],
+  '19:30':[{label:'Free time',pillar:'free'}],
+  '20:00':[{label:'Free time',pillar:'free'}],
+  '20:30':[{label:'Wind down — low screen',pillar:'free'}],
+  '21:00':[{label:'Brush teeth · Kegels',pillar:'health'}],
+  '21:30':[{label:'Day log + note',pillar:'admin'}],
+};
+
+let activeCalSlot=null;
+
+function suggestSchedule(){
+  ensureCalSlots();
+  // Deep copy base template
+  const base={};
+  Object.keys(SUGGEST_DATA).forEach(t=>{ base[t]=SUGGEST_DATA[t].map(task=>({...task})); });
+  const todayKey_=todayDayKey();
+  // Remove items not scheduled for today
+  SCHEDULABLE.forEach(item=>{
+    const sched=getSchedule(item.key);
+    if(sched.length>0&&!sched.includes(todayKey_)){
+      Object.keys(base).forEach(time=>{
+        base[time]=base[time].filter(t=>t.label!==item.calLabel);
+      });
+    }
+  });
+  // Add items scheduled for today that aren't in the base
+  SCHEDULABLE.forEach(item=>{
+    const sched=getSchedule(item.key);
+    if(sched.includes(todayKey_)){
+      const alreadyIn=Object.values(base).some(tasks=>tasks.some(t=>t.label===item.calLabel));
+      if(!alreadyIn){
+        const defaults={health:'16:00',ch:'09:00',work:'10:00',inter:'18:30',admin:'15:00'};
+        const t=defaults[item.calPillar]||'10:00';
+        if(!base[t])base[t]=[];
+        base[t].push({label:item.calLabel,pillar:item.calPillar});
+      }
+    }
+  });
+  // Clean up empty slots
+  Object.keys(base).forEach(t=>{ if(!base[t].length)delete base[t]; });
+  state.calSlots=base;
+  save();renderCalendar();toast('Schedule loaded for today');
+}
+function clearCalendar(){
+  if(!confirm('Clear all scheduled tasks?'))return;
+  state.calSlots={};save();renderCalendar();toast('Cleared');
+}
+function saveCalendar(){save();toast('Schedule saved');}
+
+function openSlot(time){
+  activeCalSlot=activeCalSlot===time?null:time;
+  renderCalendar();
+}
+
+function addTaskToSlot(time){
+  const inp=document.getElementById(`cal-inp-${time.replace(':','-')}`);
+  const sel=document.getElementById(`cal-sel-${time.replace(':','-')}`);
+  if(!inp||!sel)return;
+  const label=inp.value.trim();
+  if(!label)return;
+  ensureCalSlots();
+  if(!state.calSlots[time])state.calSlots[time]=[];
+  state.calSlots[time].push({label,pillar:sel.value});
+  inp.value='';
+  save();renderCalendar();
+  // re-open the same slot
+  activeCalSlot=time;
+  renderCalendar();
+}
+
+function removeTaskFromSlot(time,idx){
+  ensureCalSlots();
+  if(!state.calSlots[time])return;
+  state.calSlots[time].splice(idx,1);
+  if(!state.calSlots[time].length)delete state.calSlots[time];
+  save();
+  activeCalSlot=time;
+  renderCalendar();
+}
+
+function renderCalendar(){
+  const {start,end}=getCalHours();
+  const ss=document.getElementById('cal-start');
+  const es=document.getElementById('cal-end');
+  if(ss) ss.value=start;
+  if(es) es.value=end;
+  ensureCalSlots();
+  const el=document.getElementById('calendar-grid');
+  if(!el)return;
+  el.innerHTML=getAllSlots().map(time=>{
+    const tasks=state.calSlots[time]||[];
+    const isActive=activeCalSlot===time;
+    const tid=time.replace(':','-');
+    const tasksHtml=tasks.map((t,i)=>`
+      <div class="cal-task">
+        <span class="cal-task-dot" style="background:${PILLAR_COLORS[t.pillar]||'#666'}"></span>
+        <span class="cal-task-text">${t.label}</span>
+        <button class="cal-task-remove" onclick="event.stopPropagation();removeTaskFromSlot('${time}',${i})">×</button>
+      </div>`).join('');
+    const editHtml=isActive?`
+      <div class="cal-edit-panel" onclick="event.stopPropagation()">
+        <div class="cal-edit-row">
+          <input class="cal-edit-input" id="cal-inp-${tid}" placeholder="Add task..." type="text"
+            onkeydown="if(event.key==='Enter')addTaskToSlot('${time}')">
+          <select class="cal-edit-input" id="cal-sel-${tid}" style="max-width:110px;">
+            <option value="ch">Chang Hong</option>
+            <option value="health">Health</option>
+            <option value="work">Work</option>
+            <option value="inter">Social</option>
+            <option value="admin">Admin</option>
+            <option value="free">Free</option>
+          </select>
+          <button class="btn-sm done-btn" onclick="addTaskToSlot('${time}')" style="padding:0.3rem 0.6rem;">+</button>
+        </div>
+      </div>`:(!tasks.length?`<div class="cal-slot-hint">tap to add</div>`:'');
+    return`<div class="cal-slot" data-active="${isActive}">
+      <div class="cal-slot-time">${time}</div>
+      <div class="cal-slot-body ${isActive?'editing':''}" onclick="openSlot('${time}')">
+        ${tasksHtml}${editHtml}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── BIRTHDAYS ─────────────────────────────────────────────
+function addBirthday(){
+  const first=document.getElementById('bd-name').value.trim();
+  const last=document.getElementById('bd-surname').value.trim();
+  const day=document.getElementById('bd-day').value.trim();
+  const month=document.getElementById('bd-month').value;
+  const year=document.getElementById('bd-year').value.trim();
+  if(!first||!day||!month){toast('Name, day and month required');return;}
+  if(!state.birthdays)state.birthdays=[];
+  const dd=String(parseInt(day)).padStart(2,'0');
+  // Store as YYYY-MM-DD if year known, else as 0000-MM-DD
+  const dateStr=year?`${year}-${month}-${dd}`:`0000-${month}-${dd}`;
+  state.birthdays.push({id:Date.now(),first,last,date:dateStr,wished:[]});
+  state.birthdays.sort((a,b)=>a.first.localeCompare(b.first));
+  document.getElementById('bd-name').value='';
+  document.getElementById('bd-surname').value='';
+  document.getElementById('bd-day').value='';
+  document.getElementById('bd-month').value='';
+  document.getElementById('bd-year').value='';
+  save();renderBirthdays();renderBirthdayAlert();toast(`${first}${last?' '+last:''} added`);
+}
+
+function updateBirthdayYear(id, val){
+  const b=state.birthdays.find(b=>b.id===id);
+  if(!b)return;
+  const mm=b.date.slice(5,7);
+  const dd=b.date.slice(8,10);
+  const yr=val.trim();
+  b.date=yr?`${yr}-${mm}-${dd}`:`0000-${mm}-${dd}`;
+  save();renderBirthdays();
+}
+
+function removeBirthday(id){
+  state.birthdays=state.birthdays.filter(b=>b.id!==id);
+  save();renderBirthdays();renderBirthdayAlert();
+}
+
+function markWished(id){
+  const b=state.birthdays.find(b=>b.id===id);
+  if(!b)return;
+  if(!b.wished)b.wished=[];
+  const yr=new Date().getFullYear();
+  if(!b.wished.includes(yr))b.wished.push(yr);
+  save();renderBirthdays();renderBirthdayAlert();toast(`Happy Birthday sent to ${b.first}! 🎂`);
+}
+
+// Returns days until next birthday (0 = today, negative = past)
+function daysUntilBirthday(dateStr){
+  const today=new Date(); today.setHours(0,0,0,0);
+  const yr=today.getFullYear();
+  const mm=dateStr.slice(5,7);
+  const dd=dateStr.slice(8,10);
+  let next=new Date(yr,parseInt(mm)-1,parseInt(dd));
+  if(next<today) next=new Date(yr+1,parseInt(mm)-1,parseInt(dd));
+  return Math.round((next-today)/86400000);
+}
+
+function hasWishedThisYear(b){
+  return b.wished&&b.wished.includes(new Date().getFullYear());
+}
+
+function birthdayStatus(b){
+  const today=new Date(); today.setHours(0,0,0,0);
+  const yr=today.getFullYear();
+  const mm=b.date.slice(5,7);
+  const dd=b.date.slice(8,10);
+  const thisYearBday=new Date(yr,parseInt(mm)-1,parseInt(dd));
+  const daysAgo=Math.round((today-thisYearBday)/86400000);
+  if(daysAgo===0) return 'today';
+  if(daysAgo===1) return 'yesterday';
+  if(daysAgo===2) return 'twodaysago';
+  const daysUntil=daysUntilBirthday(b.date);
+  if(daysUntil<=7) return 'soon';
+  return 'upcoming';
+}
+
+function birthdayDateDisplay(b){
+  const mm=b.date.slice(5,7);
+  const dd=b.date.slice(8,10);
+  const hasYear=!b.date.startsWith('0000');
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const monthName=months[parseInt(mm)-1]||mm;
+  if(hasYear){
+    const yr=b.date.slice(0,4);
+    const age=new Date().getFullYear()-parseInt(yr);
+    return`${parseInt(dd)} ${monthName} ${yr} (turns ${age})`;
+  }
+  return`${parseInt(dd)} ${monthName}`;
+}
+
+function renderBirthdays(){
+  if(!state.birthdays)state.birthdays=[];
+  const upcomingEl=document.getElementById('birthdays-upcoming');
+  const allEl=document.getElementById('birthdays-all');
+  if(!upcomingEl||!allEl)return;
+
+  const rb=b=>{
+    const st=birthdayStatus(b);
+    const wished=hasWishedThisYear(b);
+    const daysUntil=daysUntilBirthday(b.date);
+    const dateDisp=birthdayDateDisplay(b);
+    let statusText='', borderColor='var(--border)';
+    if(st==='today'){statusText='🎂 TODAY';borderColor='var(--accent)';}
+    else if(st==='yesterday'){statusText='🎂 YESTERDAY · 1d grace';borderColor='var(--danger)';}
+    else if(st==='twodaysago'){statusText='🎂 2 DAYS AGO · last chance';borderColor='var(--danger)';}
+    else if(st==='soon'){statusText=`in ${daysUntil}d`;}
+    else{statusText=`in ${daysUntil}d`;}
+    const hasYear=!b.date.startsWith('0000');
+    const currentYear=hasYear?b.date.slice(0,4):'';
+    return`<div style="display:flex;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid ${borderColor};padding:0.7rem 1rem;margin-bottom:0.4rem;gap:0.5rem;${wished?'opacity:0.5':''}">
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:13px;color:var(--text);${wished?'text-decoration:line-through;':''}">${b.first}${b.last?' '+b.last:''}</div>
+        <div style="font-size:10px;color:var(--text-dimmer);margin-top:2px;display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          <span>${dateDisp} · ${statusText}${wished?' · ✓ wished':''}</span>
+          <span style="display:flex;align-items:center;gap:3px;">
+            <span style="color:var(--text-dimmer)">yr:</span>
+            <input type="number" min="1900" max="2099" placeholder="unknown"
+              value="${currentYear}"
+              style="width:58px;background:var(--surface2);border:1px solid var(--border);color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:10px;padding:1px 4px;text-align:center;"
+              onchange="updateBirthdayYear(${b.id},this.value)"
+              title="Edit birth year">
+          </span>
+        </div>
+      </div>
+      <div style="display:flex;gap:0.4rem;flex-shrink:0;">
+        ${!wished&&['today','yesterday','twodaysago'].includes(st)?`<button class="btn-sm done-btn" onclick="markWished(${b.id})">🎂 WISHED</button>`:''}
+        <button class="btn-sm" onclick="removeBirthday(${b.id})" style="color:var(--danger);border-color:var(--danger)">×</button>
+      </div>
+    </div>`;
+  };
+
+  const active=state.birthdays.filter(b=>['today','yesterday','twodaysago','soon'].includes(birthdayStatus(b)));
+  const all=[...state.birthdays].sort((a,b)=>a.first.localeCompare(b.first));
+
+  upcomingEl.innerHTML=active.length?active.map(rb).join(''):'<div style="color:var(--text-dimmer);font-size:12px;padding:0.75rem 0;">No birthdays in the next 7 days.</div>';
+  allEl.innerHTML=all.length?all.map(rb).join(''):'<div style="color:var(--text-dimmer);font-size:12px;padding:0.75rem 0;">No birthdays added yet.</div>';
+}
+
+function renderBirthdayAlert(){
+  const el=document.getElementById('birthday-alert');
+  if(!el||!state.birthdays)return;
+  const active=state.birthdays.filter(b=>['today','yesterday','twodaysago'].includes(birthdayStatus(b))&&!hasWishedThisYear(b));
+  if(!active.length){el.innerHTML='';return;}
+  el.innerHTML=active.map(b=>{
+    const st=birthdayStatus(b);
+    const graceLabel={today:'TODAY',yesterday:'YESTERDAY',twodaysago:'2 DAYS AGO'}[st];
+    return`<div style="background:var(--surface);border:1px solid var(--accent);border-left:3px solid var(--accent);padding:0.85rem 1rem;margin-bottom:0.75rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;">
+      <div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:1rem;letter-spacing:0.12em;color:var(--accent);">🎂 BIRTHDAY — ${graceLabel}</div>
+        <div style="font-size:13px;color:var(--text);margin-top:2px;">${b.first}${b.last?' '+b.last:''}</div>
+      </div>
+      <button class="btn-sm done-btn" onclick="markWished(${b.id})" style="flex-shrink:0;">WISHED ✓</button>
+    </div>`;
+  }).join('');
+}
+
+function exportBirthdayICal(){
+  if(!state.birthdays||!state.birthdays.length){toast('No birthdays to export');return;}
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//My Evolution//Birthday Calendar//EN','CALSCALE:GREGORIAN','X-WR-CALNAME:Birthdays'];
+  state.birthdays.forEach(b=>{
+    const mm=b.date.slice(5,7);
+    const dd=b.date.slice(8,10);
+    const hasYear=!b.date.startsWith('0000');
+    const yr=hasYear?b.date.slice(0,4):'1970';
+    const name=`${b.first}${b.last?' '+b.last:''}`.trim();
+    const nextDay=String(parseInt(dd)+1).padStart(2,'0');
+    lines.push('BEGIN:VEVENT');
+    lines.push(`DTSTART;VALUE=DATE:${yr}${mm}${dd}`);
+    lines.push(`DTEND;VALUE=DATE:${yr}${mm}${nextDay}`);
+    lines.push('RRULE:FREQ=YEARLY');
+    lines.push(`SUMMARY:🎂 ${name}'s Birthday`);
+    lines.push(`DESCRIPTION:${hasYear?`Born ${yr}, turns ${new Date().getFullYear()-parseInt(yr)} this year`:'Year of birth unknown'}`);
+    lines.push(`UID:bday-${b.id}@myevolution`);
+    lines.push('END:VEVENT');
+  });
+  lines.push('END:VCALENDAR');
+  const blob=new Blob([lines.join('\r\n')],{type:'text/calendar'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='birthdays.ics';
+  a.click();
+  toast('Birthdays exported');
+}
+
+// ── NAV ──────────────────────────────────────────────────
+const VIEWS=['checkin','weekly','calendar','contacts','settings','birthdays','challenges','admin','history','photo'];
+function showView(id){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('view-'+id).classList.add('active');
+  const i=VIEWS.indexOf(id);if(i>=0)document.querySelectorAll('.nav-btn')[i].classList.add('active');
+  if(id==='weekly')renderWeekly();
+  if(id==='calendar')renderCalendar();
+  if(id==='contacts')renderContacts();
+  if(id==='birthdays')renderBirthdays();
+  if(id==='admin')renderAdminItems();
+  if(id==='history')drawGraphs();
+  if(id==='challenges')renderChallenges();
+  if(id==='settings'){renderScheduleGrid();loadWeights();}
+}
+
+// ── TOAST ────────────────────────────────────────────────
+function toast(m){const e=document.getElementById('toast');e.textContent=m;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2200);}
+
+// ── START ────────────────────────────────────────────────
+// Async bootstrap — load stored data before rendering
+async function bootstrap(){
+  try {
+    window.__morpholve_raw__ = await Storage.get(SK);
+    window.__morpholve_v1__  = await Storage.get('myevolution_v1');
+  } catch(e) {}
+  init();
+}
+bootstrap();
+window.addEventListener('resize',()=>{if(document.getElementById('view-history').classList.contains('active'))drawGraphs();});
+</script>
+</body>
+</html>
